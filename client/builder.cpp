@@ -56,7 +56,10 @@ void Builder::Say(const std::string& s, float p)
     {
         std::lock_guard l(m_);
         status_ = s;
-        log_.push_back(s);
+        // a step that counts up ("Compiling the game: 12 of 210 parts") keeps one line in the log, updated in place
+        const size_t colon = s.find(": ");
+        if (!log_.empty() && colon != std::string::npos && log_.back().compare(0, colon + 2, s, 0, colon + 2) == 0) log_.back() = s;
+        else if (log_.empty() || log_.back() != s) log_.push_back(s);
     }
     if (p >= 0) progress_ = p;
 }

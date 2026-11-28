@@ -235,6 +235,7 @@ bool Build(const std::string& dest, const std::string& rexglue, const std::strin
         std::this_thread::sleep_for(std::chrono::milliseconds(300));
     }
     for (auto& th : pool) th.join();
+    if (!failed) s.say("Compiling the game: " + std::to_string(sources.size()) + " of " + std::to_string(sources.size()) + " parts", at(0.92f));
     if (failed) { s.line(firstFail); error = "compiling the game failed (see the log)"; return false; }
 
     // 4. link: the game's code with our own (lib\libttt2own.a) and the SDK's libraries
