@@ -106,7 +106,7 @@ Env App::Impl::GraphicsEnv()
              // build locks it on)
              { "REX_GPU_XENOS_PRESENT_LETTERBOX", game.GetInt("Graphics", "Stretch", 0) ? "false" : "true" },
              { "REX_GPU_D3D12_ALLOW_TEARING", game.GetInt("Graphics", "Tearing", 1) ? "true" : "false" },
-             { "REX_GPU_DRIVER", game.GetInt("Graphics", "Vulkan", 0) ? "vulkan" : "d3d12" },
+             { "REX_GPU_DRIVER", "d3d12" },   // (Vulkan: a match's game stopped in the menus - 2026-11-28, the opponent's log)
              { "REX_GPU_XENOS_ASYNC_SHADER_COMPILATION", game.GetInt("Graphics", "SyncShaders", 0) ? "false" : "true" } };
 }
 

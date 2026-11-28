@@ -175,10 +175,6 @@ void App::Impl::PageSettings()
         RowLabel("Shader compiling", "Each effect's shader is compiled the first time it's seen, then kept. In the background: no stutter, "
                                      "an effect may be missing for a moment. Before drawing: short hitches early on.", kCtl);
         seg("Graphics", "SyncShaders", 0, shc, 2);
-        Divider();
-        static const char* api[] = { "Direct3D 12", "Vulkan" };
-        RowLabel("Renderer", "Direct3D 12 is the tested one; try Vulkan if the picture has problems.", kCtl);
-        seg("Graphics", "Vulkan", 0, api, 2);
         Gap(4);
         Small(col::faint, "The game runs at 60 fps, locked: the speed it was made for.");
         EndCard();
