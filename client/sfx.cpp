@@ -1,5 +1,6 @@
 // TTT2 Client - menu sounds: synthesised at start-up, mixed on SDL's audio thread.
 #include "sfx.h"
+#include "res/eiiii.h"
 #include <SDL3/SDL.h>
 #include <atomic>
 #include <cmath>
@@ -13,7 +14,7 @@ namespace {
 constexpr int kRate = 48000;
 constexpr float kPi = 3.14159265f;
 std::vector<float> g_bank[KIND_COUNT];
-struct Voice { int kind; size_t pos; };
+struct Voice { int kind; size_t pos; float gain; };
 std::vector<Voice> g_voices;
 std::mutex g_lock;
 std::atomic<float> g_volume{ 0.6f };
@@ -100,6 +101,11 @@ void Build()
         Finish(b);
         g_bank[ALERT] = b;
     }
+    {
+        std::vector<float> b(kEiiiiCount);
+        for (size_t i = 0; i < kEiiiiCount; ++i) b[i] = float(kEiiii[i]) / 32768.f;
+        g_bank[EIIII] = b;
+    }
 }
 
 void SDLCALL Mix(void*, SDL_AudioStream* stream, int additional, int)
@@ -112,7 +118,7 @@ void SDLCALL Mix(void*, SDL_AudioStream* stream, int additional, int)
         const float vol = g_volume.load();
         for (auto& v : g_voices) {
             const auto& b = g_bank[v.kind];
-            for (int i = 0; i < n && v.pos < b.size(); ++i) out[size_t(i)] += b[v.pos++] * vol;
+            for (int i = 0; i < n && v.pos < b.size(); ++i) out[size_t(i)] += b[v.pos++] * (v.gain >= 0 ? v.gain : vol);
         }
         for (size_t i = 0; i < g_voices.size();)
             if (g_voices[i].pos >= g_bank[g_voices[i].kind].size()) g_voices.erase(g_voices.begin() + long(i));
@@ -142,7 +148,36 @@ void Play(Kind k)
     if (!g_stream || g_volume.load() <= 0.f) return;
     std::lock_guard<std::mutex> l(g_lock);
     if (g_voices.size() > 8) g_voices.erase(g_voices.begin());
-    g_voices.push_back({ int(k), 0 });
+    g_voices.push_back({ int(k), 0, -1.f });
+}
+void PlayMatchFound(const std::string& which)
+{
+    if (!g_stream) return;
+    const int k = which == "eiiii" ? EIIII : which == "custom" && !g_bank[CUSTOM].empty() ? CUSTOM : ALERT;
+    std::lock_guard<std::mutex> l(g_lock);
+    g_voices.push_back({ k, 0, 0.9f });
+}
+bool LoadCustom(const std::string& wavPath, std::string& error)
+{
+    SDL_AudioSpec spec;
+    Uint8* data = nullptr;
+    Uint32 len = 0;
+    if (!SDL_LoadWAV(wavPath.c_str(), &spec, &data, &len)) { error = SDL_GetError(); return false; }
+    const SDL_AudioSpec want{ SDL_AUDIO_F32, 1, kRate };
+    Uint8* conv = nullptr;
+    int convLen = 0;
+    const bool ok = SDL_ConvertAudioSamples(&spec, data, int(len), &want, &conv, &convLen);
+    SDL_free(data);
+    if (!ok) { error = SDL_GetError(); return false; }
+    size_t count = size_t(convLen) / sizeof(float);
+    count = std::min<size_t>(count, size_t(kRate) * 8);   // at most 8 seconds
+    std::vector<float> b(reinterpret_cast<float*>(conv), reinterpret_cast<float*>(conv) + count);
+    SDL_free(conv);
+    if (b.empty()) { error = "the file has no sound in it"; return false; }
+    std::lock_guard<std::mutex> l(g_lock);
+    g_voices.erase(std::remove_if(g_voices.begin(), g_voices.end(), [](const Voice& v) { return v.kind == CUSTOM; }), g_voices.end());
+    g_bank[CUSTOM] = std::move(b);
+    return true;
 }
 void SetVolume(float v) { g_volume = std::clamp(v, 0.f, 1.f); }
 } // namespace sfx

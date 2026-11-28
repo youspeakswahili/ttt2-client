@@ -510,7 +510,6 @@ void App::Impl::TickAccept()
     const bool asking = v.state == Online::CHECKING && !v.accepted;
     if (asking && promptFor != v.match.id) {
         promptFor = v.match.id;
-        plat::PlayAlert();
         if (!(SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS)) SDL_FlashWindow(window, SDL_FLASH_UNTIL_FOCUSED);
         page = ONLINE;
         if (gameProc) { WritePrompt(&v); promptInGame = true; }

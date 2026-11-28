@@ -183,6 +183,7 @@ struct App::Impl {
     double lastHoverSound = 0;
     int lastOnlineState = -1;
     float matchSplashAt = 0;
+    std::string pickedSound, loadedSound;   // the custom match-found WAV: chosen in the file dialog, and loaded
     void PageHome();
     void PageOnline();
     void PagePractice();

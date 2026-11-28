@@ -111,9 +111,9 @@ void App::Impl::Pick(std::string* target, bool folder, bool isoFilter)
         self->dialogDone = true;
     };
     static const SDL_DialogFileFilter isoFilters[] = { { "Xbox 360 disc image", "iso" }, { "All files", "*" } };
-    static const SDL_DialogFileFilter anyFilter[] = { { "All files", "*" } };
+    static const SDL_DialogFileFilter anyFilter[] = { { "Sound (WAV)", "wav" }, { "All files", "*" } };
     if (folder) SDL_ShowOpenFolderDialog(cb, this, window, target->empty() ? nullptr : target->c_str(), false);
-    else SDL_ShowOpenFileDialog(cb, this, window, isoFilter ? isoFilters : anyFilter, isoFilter ? 2 : 1, target->empty() ? nullptr : target->c_str(), false);
+    else SDL_ShowOpenFileDialog(cb, this, window, isoFilter ? isoFilters : (target == &pickedSound ? anyFilter : anyFilter + 1), isoFilter || target == &pickedSound ? 2 : 1, target->empty() ? nullptr : target->c_str(), false);
 }
 void App::Impl::PollDialogs()
 {
@@ -419,10 +419,25 @@ void App::Impl::Frame()
     }
     {
         const Online::View v = online ? online->Snapshot() : Online::View{};
-        if (v.state == Online::CHECKING && lastOnlineState != Online::CHECKING) { sfx::Play(sfx::ALERT); matchSplashAt = Time(); }
+        if (v.state == Online::CHECKING && lastOnlineState != Online::CHECKING) { sfx::PlayMatchFound(client.Get("sound", "match_sound", "stock")); matchSplashAt = Time(); }
         lastOnlineState = v.state;
     }
     sfx::SetVolume(float(std::clamp(client.GetInt("client", "uisounds", 60), 0, 100)) / 100.f);
+    {   // the custom match-found sound: a file picked in SETTINGS, loaded once
+        if (!pickedSound.empty() && pickedSound != client.Get("sound", "match_file", "")) {
+            client.Set("sound", "match_file", pickedSound);
+            client.Set("sound", "match_sound", "custom");
+            SaveClient();
+        }
+        const std::string f = client.Get("sound", "match_file", "");
+        if (!f.empty() && f != loadedSound) {
+            loadedSound = f;
+            std::string err;
+            if (sfx::LoadCustom(f, err)) { if (!pickedSound.empty()) sfx::PlayMatchFound("custom"); }
+            else Note("That sound can't be played: " + err + " (a .wav file works).");
+            pickedSound.clear();
+        }
+    }
 
     const ImGuiViewport* vp = ImGui::GetMainViewport();
     Background(vp->Pos, vp->Size);

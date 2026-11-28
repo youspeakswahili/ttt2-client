@@ -1,6 +1,7 @@
 // TTT2 Client - SETTINGS, in four tabs: sound and voice chat (live: the running game follows them), graphics and
 // gameplay (read when the game starts), and this window.
 #include "app_impl.h"
+#include "sfx.h"
 
 #include <cstdio>
 
@@ -37,6 +38,32 @@ void App::Impl::PageSettings()
         BeginCard("sound", 0, "Sound", "Applies straight away, while the game is running too.");
         RowLabel("Game volume", "Music, voices and effects.", kCtl);
         livePercent("##vol", "sound", "volume", 100);
+        Divider();
+        {
+            static const char* ms[] = { "Stock", "eiiii", "Custom" };
+            static const char* mk[] = { "stock", "eiiii", "custom" };
+            const std::string cur = client.Get("sound", "match_sound", "stock");
+            int m = cur == "eiiii" ? 1 : cur == "custom" ? 2 : 0;
+            RowLabel("Match found sound", "Plays in the client when a match is found, at full volume (the game can be in front).", kCtl);
+            if (Segmented("matchsnd", &m, ms, 3, kCtl)) {
+                client.Set("sound", "match_sound", mk[m]);
+                SaveClient();
+                if (m == 2 && client.Get("sound", "match_file", "").empty()) Pick(&pickedSound, false, false);
+                else sfx::PlayMatchFound(mk[m]);
+            }
+            if (m == 2) {
+                const std::string f = client.Get("sound", "match_file", "");
+                Gap(4);
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - kCtl);
+                if (Button("Choose a sound...", { 170, 32 })) Pick(&pickedSound, false, false);
+                ImGui::SameLine(0, 8);
+                if (Button("Play", { 80, 32 }, !f.empty())) sfx::PlayMatchFound("custom");
+                if (!f.empty()) {
+                    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - kCtl);
+                    Small(col::faint, f.substr(f.find_last_of("\\/") + 1).c_str());
+                }
+            }
+        }
         EndCard();
         Gap();
         BeginCard("voice", 0, "Voice chat", "Talk to your opponent in online matches. Every change applies straight away, mid-match too.");
@@ -89,7 +116,8 @@ void App::Impl::PageSettings()
         Divider();
         static const char* sc[] = { "720p", "1440p", "4K" };
         static const int scv[] = { 1, 2, 3 };
-        RowLabel("Render resolution", "How many pixels the game is drawn with (1x, 2x or 3x the original 1280x720).", kCtl);
+        RowLabel("Render resolution", "How many pixels the game is drawn with: 1x, 2x or 3x the original 1280x720 (the console's graphics only scale by whole "
+                 "steps, so there is no 1080p step). On a 1080p screen pick 1440p: it is drawn sharper, then fitted to your screen.", kCtl);
         seg("Graphics", "Scale", 2, sc, 3, scv);
         if (game.GetInt("Graphics", "Scale", 2) == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) {
             char t[200];
