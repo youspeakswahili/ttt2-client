@@ -505,7 +505,11 @@ func (l *Lobby) cancel(m *Match, reason string, drop int) {
 	m.state = "done"
 	delete(l.matches, m.id)
 	l.udp.CloseRelay(m.relay[0], m.relay[1])
-	l.failed[keyOf(m.players[0].ID, m.players[1].ID)] = time.Now()
+	// the pair is kept apart for a while only when their connection let them down; a decline, a missed accept or a
+	// cancel is no reason the two can't be matched again straight away (with two people online that was a long wait)
+	if reason == "check_failed" || reason == "too_far" {
+		l.failed[keyOf(m.players[0].ID, m.players[1].ID)] = time.Now()
+	}
 	for i, s := range m.sessions {
 		if s == nil {
 			continue
