@@ -65,6 +65,8 @@ void KillProcess(uintptr_t handle);   // ends it and closes the handle
 // name for one ("" when it has none; app.cpp names the common keys itself).
 bool KeyHeld(int vk);
 std::string KeyName(int vk);
+// The main graphics card's own memory in MB (0: unknown)
+int VideoMemoryMB();
 
 // A short Windows notification sound (a match was found).
 void PlayAlert();

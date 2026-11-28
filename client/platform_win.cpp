@@ -13,6 +13,8 @@
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <propsys.h>
+#include <dxgi.h>
+#include <algorithm>
 #include <SDL3/SDL.h>
 #include <filesystem>
 #include "platform.h"
@@ -653,6 +655,24 @@ std::string DefaultAudioDevice(bool microphone)
     }
     en->Release();
     return id;
+}
+
+int VideoMemoryMB()
+{
+    static int cached = -1;
+    if (cached >= 0) return cached;
+    cached = 0;
+    IDXGIFactory1* f = nullptr;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f))) || !f) return 0;
+    IDXGIAdapter1* a = nullptr;
+    for (UINT i = 0; f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i) {   // the biggest card that isn't software
+        DXGI_ADAPTER_DESC1 d{};
+        if (SUCCEEDED(a->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
+            cached = std::max(cached, int(d.DedicatedVideoMemory >> 20));
+        a->Release();
+    }
+    f->Release();
+    return cached;
 }
 
 } // namespace plat

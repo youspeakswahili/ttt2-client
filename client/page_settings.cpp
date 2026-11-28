@@ -91,6 +91,12 @@ void App::Impl::PageSettings()
         static const int scv[] = { 1, 2, 3 };
         RowLabel("Render resolution", "How many pixels the game is drawn with (1x, 2x or 3x the original 1280x720).", kCtl);
         seg("Graphics", "Scale", 2, sc, 3, scv);
+        if (game.GetInt("Graphics", "Scale", 2) == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) {
+            char t[200];
+            std::snprintf(t, sizeof t, "Your graphics card has %.0f GB. 4K needs about 14 GB, or the game stutters as it runs out, so it is drawn at 1440p.",
+                          plat::VideoMemoryMB() / 1024.0);
+            Small(col::amber, t);
+        }
         Divider();
         static const char* aan[] = { "Off", "FXAA", "FXAA extreme" };
         RowLabel("Anti-aliasing", "Smooths jagged edges.", kCtl);

@@ -79,7 +79,10 @@ Env App::Impl::CommonEnv()
 // not here: the game is locked at 60, as it was made.
 Env App::Impl::GraphicsEnv()
 {
-    const int scale = std::clamp(game.GetInt("Graphics", "Scale", 2), 1, 3);
+    int scale = std::clamp(game.GetInt("Graphics", "Scale", 2), 1, 3);
+    // 4K's render targets outgrow a card with under ~14 GB (MEASURED 2026-11-28, RTX 3080 10 GB: 10.5 of 10.9 GB used,
+    // the targets thrown away and remade 38 times in 7 minutes - a hitch each time): drawn at 1440p there instead
+    if (scale == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) scale = 2;
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
     const int aniso = std::clamp(game.GetInt("Graphics", "Aniso", 4), -1, 5);
     const int mode = std::clamp(game.GetInt("Graphics", "Mode", 1), 0, 2);
