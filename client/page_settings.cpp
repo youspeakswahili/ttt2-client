@@ -164,9 +164,6 @@ void App::Impl::PageSettings()
         Divider();
         static const char* onoff[] = { "On", "Off" };
         static const int onoffv[] = { 1, 0 };
-        RowLabel("VSync", "Off can lower delay a little but may tear the picture.", kCtl);
-        seg("Graphics", "VSync", 1, onoff, 2, onoffv);
-        Divider();
         RowLabel("Variable refresh (G-Sync / FreeSync)", "Lets a VRR screen follow the game.", kCtl);
         seg("Graphics", "Tearing", 1, onoff, 2, onoffv);
         Divider();

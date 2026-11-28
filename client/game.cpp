@@ -102,7 +102,8 @@ Env App::Impl::GraphicsEnv()
              { "REX_UI_FULLSCREEN", mode == 0 ? "false" : "true" },
              { "REX_UI_FULLSCREEN_EXCLUSIVE", mode == 2 ? "true" : "false" },
              { "REX_UI_MONITOR", std::to_string(std::clamp(game.GetInt("Graphics", "Monitor", 0), 0, 16)) },
-             { "REX_GPU_VSYNC", game.GetInt("Graphics", "VSync", 1) ? "true" : "false" },
+             // (no VSync switch: it is the game's own 60 Hz clock - off, the game ran as fast as the PC could; the game
+             // build locks it on)
              { "REX_GPU_XENOS_PRESENT_LETTERBOX", game.GetInt("Graphics", "Stretch", 0) ? "false" : "true" },
              { "REX_GPU_D3D12_ALLOW_TEARING", game.GetInt("Graphics", "Tearing", 1) ? "true" : "false" },
              { "REX_GPU_DRIVER", game.GetInt("Graphics", "Vulkan", 0) ? "vulkan" : "d3d12" },
