@@ -89,6 +89,11 @@ int RunElevatedAndWait(const std::string& exe, const std::string& args, std::str
 // Returns the exit code, -1 when it could not start.
 int RunHiddenAndWait(const std::string& exe, const std::string& args, const std::string& dir, std::string& error,
                      const std::function<void()>& tick);
+// Like RunHiddenAndWait, but what the program prints (stdout and stderr) is kept in output.
+int RunCapture(const std::string& exe, const std::string& args, const std::string& dir, std::string& output, std::string& error);
+// SHA-256 of a file as 64 lowercase hex digits ("" when it can't be read)
+std::string Sha256File(const std::string& path);
+int CpuCount();
 uint64_t FolderBytes(const std::string& dir);   // total size of the files under dir
 // Copies a file into a folder that may need admin: tries directly, then through an elevated copy.
 bool CopyFileElevated(const std::string& from, const std::string& to, std::string& error);

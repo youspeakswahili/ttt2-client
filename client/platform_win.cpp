@@ -14,6 +14,7 @@
 #include <mmsystem.h>
 #include <propsys.h>
 #include <dxgi.h>
+#include <bcrypt.h>
 #include <algorithm>
 #include <SDL3/SDL.h>
 #include <filesystem>
@@ -398,6 +399,65 @@ int RunHiddenAndWait(const std::string& exe, const std::string& args, const std:
     GetExitCodeProcess(pi.hProcess, &code);
     CloseHandle(pi.hProcess);
     return int(code);
+}
+int RunCapture(const std::string& exe, const std::string& args, const std::string& dir, std::string& output, std::string& error)
+{
+    SECURITY_ATTRIBUTES sa{ sizeof sa, nullptr, TRUE };
+    HANDLE rd = nullptr, wr = nullptr;
+    if (!CreatePipe(&rd, &wr, &sa, 0)) { error = LastError(); return -1; }
+    SetHandleInformation(rd, HANDLE_FLAG_INHERIT, 0);
+    std::wstring cmd = L"\"" + W(exe) + L"\" " + W(args);
+    STARTUPINFOW si{};
+    si.cb = sizeof si;
+    si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
+    si.wShowWindow = SW_HIDE;
+    si.hStdOutput = wr;
+    si.hStdError = wr;
+    si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
+    PROCESS_INFORMATION pi{};
+    const BOOL ok = CreateProcessW(W(exe).c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
+                                   nullptr, dir.empty() ? nullptr : W(dir).c_str(), &si, &pi);
+    CloseHandle(wr);
+    if (!ok) { error = LastError(); CloseHandle(rd); return -1; }
+    CloseHandle(pi.hThread);
+    char buf[4096];
+    DWORD n = 0;
+    while (ReadFile(rd, buf, sizeof buf, &n, nullptr) && n) {
+        if (output.size() < (1u << 20)) output.append(buf, n);
+    }
+    CloseHandle(rd);
+    WaitForSingleObject(pi.hProcess, INFINITE);
+    DWORD code = 1;
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    return int(code);
+}
+std::string Sha256File(const std::string& path)
+{
+    HANDLE f = CreateFileW(W(path).c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN, nullptr);
+    if (f == INVALID_HANDLE_VALUE) return "";
+    BCRYPT_ALG_HANDLE alg = nullptr;
+    BCRYPT_HASH_HANDLE h = nullptr;
+    std::string out;
+    if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_SHA256_ALGORITHM, nullptr, 0) == 0 && BCryptCreateHash(alg, &h, nullptr, 0, nullptr, 0, 0) == 0) {
+        std::vector<unsigned char> buf(1 << 20);
+        DWORD n = 0;
+        while (ReadFile(f, buf.data(), DWORD(buf.size()), &n, nullptr) && n) BCryptHashData(h, buf.data(), n, 0);
+        unsigned char d[32];
+        if (BCryptFinishHash(h, d, sizeof d, 0) == 0) {
+            static const char* hex = "0123456789abcdef";
+            for (unsigned char c : d) { out += hex[c >> 4]; out += hex[c & 15]; }
+        }
+    }
+    if (h) BCryptDestroyHash(h);
+    if (alg) BCryptCloseAlgorithmProvider(alg, 0);
+    CloseHandle(f);
+    return out;
+}
+int CpuCount()
+{
+    const DWORD n = GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
+    return n ? int(n) : 4;
 }
 uint64_t FolderBytes(const std::string& dir)
 {

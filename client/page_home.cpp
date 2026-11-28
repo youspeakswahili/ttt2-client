@@ -47,7 +47,7 @@ void App::Impl::PageHome()
         SlantText(d, F.heavy, 96.f, q, col::text, "FIGHT", 0.22f);
         ImGui::Dummy({ 10, 92 });
     }
-    Text(F.body, 14.f, col::dim, installed ? ("Installed in " + installDir).c_str() : "Build the game from your own disc image to start. It takes a few minutes.");
+    Text(F.body, 14.f, col::dim, installed ? ("Installed in " + installDir).c_str() : "Build the game on this PC from your own disc image to start (10 to 30 minutes, once).");
     Gap(16);
     if (!installed) {
         if (BigButton("SET UP THE GAME", { 300, 54 })) page = SETUP;
@@ -66,7 +66,7 @@ void App::Impl::PageHome()
     BeginCard("ready", 0, "Ready check");
     Check(installed, installed ? "Game installed" : "Game not set up", installed ? "Built from your disc image." : "Go to SETUP: you need your disc image and Title Update 3.");
     if (installed && buildOutdated) {
-        Check(false, "A newer game build came with this client", "It goes in automatically the next time you play, or now:");
+        Check(false, "This client has newer code for the game", "The game is linked with it automatically the next time you play (under a minute), or now:");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 30);
         if (Button(builder.Running() ? "Updating..." : "Update now", { 130, 30 }, !builder.Running() && !gameRunning)) UpdateBuild();
         Gap(4);

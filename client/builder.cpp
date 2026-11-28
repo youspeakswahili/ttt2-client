@@ -1,4 +1,5 @@
 #include "builder.h"
+#include "gamebuild.h"
 #include "platform.h"
 #include "xdvdfs.h"
 #include "../common/input_config.h"
@@ -102,7 +103,7 @@ void Builder::CheckLatest()
 std::string Builder::EngineDir()
 {
     const std::string sub = plat::JoinPath(plat::ExeDir(), kEngineDir);
-    if (plat::FileExists(plat::JoinPath(sub, plat::kGameExe))) return sub;
+    if (plat::FileExists(plat::JoinPath(sub, "rexglue.exe"))) return sub;
     return plat::ExeDir();
 }
 bool Builder::Extracted(const std::string& dir)
@@ -133,7 +134,7 @@ void Builder::Run(BuildRequest r)
     // The game build ships inside the client folder ("game build"): ttt2.exe, its libraries and rexglue.exe.
     const std::string engine = EngineDir();
     const std::string rexglue = plat::JoinPath(engine, "rexglue.exe");
-    if (!plat::FileExists(plat::JoinPath(engine, plat::kGameExe)) || !plat::FileExists(rexglue))
+    if (!plat::FileExists(rexglue))
         return fail(std::string("the \"") + kEngineDir + "\" folder is missing next to the client. Extract the whole client zip.");
     if (r.dest.empty()) return fail("choose an install folder.");
     plat::MakeDir(r.dest);
@@ -176,16 +177,23 @@ void Builder::Run(BuildRequest r)
         if (!plat::CopyFileTo(patch, plat::JoinPath(game, "default.xexp"), err)) return fail("could not copy the patch (" + err + ").");
     }
 
-    // 3. the game build itself (also how an updated client refreshes an installed game)
-    Say("Adding the game build", 0.92f);
+    // 3. the game's libraries (the SDK's, no game code) and rexglue next to it
+    Say("Adding the game's libraries", 0.86f);
     const bool same = plat::JoinPath(engine, "x") == plat::JoinPath(r.dest, "x");   // the client lives in the game folder
     const auto files = same ? std::vector<std::string>{} : plat::ListFilesRecursive(engine);
     for (const auto& f : files) {
         const std::string rel = f.substr(engine.size() + 1);
+        if (rel == plat::kGameExe) continue;   // (an old client's own build: never copied; the game is built below)
         const std::string to = plat::JoinPath(r.dest, rel);
         const size_t slash = to.find_last_of("\\/");
         if (slash != std::string::npos) plat::MakeDir(to.substr(0, slash));
         if (!plat::CopyFileTo(f, to, err)) return fail("could not copy " + rel + " (" + err + "). Is the game still running?");
+    }
+    // 4. the game itself, built on this PC from the disc's code (gamebuild.cpp)
+    {
+        gamebuild::Steps steps{ [this](const std::string& t, float p) { Say(t, p); }, [this](const std::string& t) { Line(t); } };
+        std::string berr;
+        if (!gamebuild::Build(r.dest, rexglue, logFile, 0.86f, 0.99f, steps, berr)) return fail(berr + ".");
     }
     if (!plat::LooksLikeInstall(r.dest)) return fail("the game is not complete in " + r.dest + ".");
     {

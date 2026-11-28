@@ -1,6 +1,6 @@
 // TTT2 Client - the game builder: copies the game's files out of the player's own disc image and Title Update 3
-// (with the bundled rexglue.exe), then adds the game build that ships in the client's "game build" folder.
-// The client carries no game files.
+// (with the bundled rexglue.exe), adds the SDK's libraries ("game build" folder: no game code) and builds the game
+// itself on this PC (gamebuild.cpp: codegen, compile, link). The client carries no game files and no game code.
 #pragma once
 #include <atomic>
 #include <mutex>

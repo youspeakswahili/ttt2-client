@@ -7,7 +7,7 @@ using namespace ui;
 
 void App::Impl::PageSetup()
 {
-    PageHeader("SETUP", "The PC version is built from your own Xbox 360 disc. The game build comes with the client; your disc supplies the game.");
+    PageHeader("SETUP", "The PC version is built on this PC from your own Xbox 360 disc. No game code comes with the client.");
     builder.Poll();
     PollDialogs();
     const bool busy = builder.Running();
@@ -15,10 +15,10 @@ void App::Impl::PageSetup()
     if (installed) {
         BeginCard("current", 0, "Installed");
         Text(F.bold, 15.f, col::text, installDir.c_str());
-        Small(buildOutdated ? col::accent : col::dim, buildOutdated ? "This client has a newer game build: it goes in the next time you play, or now."
-                                                                    : "The game build is the one that came with this client.");
+        Small(buildOutdated ? col::accent : col::dim, buildOutdated ? "This client has newer code of ours: the game is linked with it the next time you play, or now."
+                                                                    : "The game was built on this PC with this client's code.");
         Gap(6);
-        if (Button(buildOutdated ? "Update the game build" : "Reinstall the game build", { 230, 34 }, !busy && !gameRunning)) UpdateBuild();
+        if (Button(buildOutdated ? "Update the game" : "Build the game again", { 230, 34 }, !busy && !gameRunning)) UpdateBuild();
         ImGui::SameLine(0, 10);
         if (Button("Open folder", { 130, 34 })) plat::OpenFolder(installDir);
         if (gameRunning) Small(col::amber, "Close the game to change its files.");
@@ -27,8 +27,9 @@ void App::Impl::PageSetup()
     }
 
     BeginCard("build", 0, installed ? "Build again" : "Build the game",
-              "You need your own Tekken Tag Tournament 2 (USA, Europe) disc image and its Title Update 3. No game files come with the client: "
-              "they're copied out of your disc image on this PC (about 8 GB).");
+              "You need your own Tekken Tag Tournament 2 (USA, Europe) disc image and its Title Update 3. Nothing of the game comes with the client: "
+              "its files are copied out of your disc image (about 8 GB), then the game is turned into code and compiled on this PC. The first "
+              "time the free compiler (llvm-mingw, about 190 MB) is downloaded. Allow 10 to 30 minutes.");
     auto field = [&](const char* label, const char* help, std::string& value, const char* id, bool folder, bool isoFilter, bool alsoFolder) {
         ImGui::PushID(id);
         Text(F.bold, 14.f, col::text, label);

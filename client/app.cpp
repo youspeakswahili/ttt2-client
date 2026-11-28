@@ -3,6 +3,7 @@
 // controls.cpp; the look: ui.cpp.
 #include "app_impl.h"
 #include "sfx.h"
+#include "gamebuild.h"
 #include "imgui_internal.h"
 #include <cctype>
 #include <cmath>
@@ -86,10 +87,8 @@ void App::Impl::Probe()
 }
 void App::Impl::CheckBuild()
 {
-    std::string mine, theirs;
-    const std::string engine = plat::JoinPath(Builder::EngineDir(), plat::kGameExe);
-    buildOutdated = installed && plat::ReadBinary(engine, mine) && plat::ReadBinary(plat::JoinPath(installDir, plat::kGameExe), theirs) &&
-                    mine != theirs;
+    // the game is built on this PC; outdated = this client's own code differs from what it was linked with
+    buildOutdated = installed && !gamebuild::KitStamp().empty() && gamebuild::KitStamp() != gamebuild::InstalledStamp(installDir);
 }
 void App::Impl::UpdateBuild()
 {

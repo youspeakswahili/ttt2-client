@@ -2,6 +2,7 @@
 // online matches and their results, the live settings file the running game re-reads, and the voice chat's devices
 // and keys. What each variable does in the game: ttt2-dev, game/src (ttt2_hud.cpp, ttt2_voice.cpp, ttt2_direct.cpp...).
 #include "app_impl.h"
+#include "gamebuild.h"
 
 #include <chrono>
 #include <cstdio>
@@ -28,12 +29,19 @@ int RandomCharacter()
 bool App::Impl::BringBuild(std::string& note)
 {
     if (!installed) { note = "Set up the game first (SETUP)."; return false; }
+    if (builder.Running()) { note = "The game is being built; wait for it to finish (SETUP shows how far it is)."; return false; }
+    CheckBuild();
+    if (buildOutdated) {   // this client's own code is newer: linked again (under a minute), then PLAY works
+        UpdateBuild();
+        note = "Updating the game with this client's code (under a minute). Press it again when SETUP says it's done.";
+        return false;
+    }
     const std::string engine = Builder::EngineDir();
-    if (!plat::FileExists(plat::JoinPath(engine, plat::kGameExe)) || plat::JoinPath(engine, "x") == plat::JoinPath(installDir, "x"))
-        return true;
+    if (plat::JoinPath(engine, "x") == plat::JoinPath(installDir, "x")) return true;
     std::string a, b, err;
     for (const std::string& f : plat::ListFilesRecursive(engine)) {
         const std::string rel = f.substr(engine.size() + 1), to = plat::JoinPath(installDir, rel);
+        if (rel == plat::kGameExe) continue;   // built on this PC, never copied
         if (plat::ReadBinary(f, a) && plat::ReadBinary(to, b) && a == b) continue;
         const size_t slash = to.find_last_of("\\/");
         if (slash != std::string::npos) plat::MakeDir(to.substr(0, slash));

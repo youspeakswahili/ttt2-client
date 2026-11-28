@@ -83,4 +83,7 @@ bool HttpGet(const std::string&, std::string&, std::string& e) { e = "not on thi
 bool HttpDownload(const std::string&, const std::string&, std::string& e, const std::function<void(uint64_t, uint64_t)>&) { e = "not on this platform"; return false; }
 ttt2::SharedPads* SharedPads() { return nullptr; }
 void StyleWindow(SDL_Window*) {}
+int RunCapture(const std::string&, const std::string&, const std::string&, std::string&, std::string& error) { error = "not on this platform"; return -1; }
+std::string Sha256File(const std::string&) { return ""; }
+int CpuCount() { return 4; }
 } // namespace plat
