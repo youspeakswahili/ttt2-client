@@ -332,11 +332,14 @@ void App::Impl::PageOnline()
     // ---- problems
     Gap();
     BeginCard("help", 0, "Something wrong?");
-    Small(col::dim, "The log of your last 5 matches is kept in one file: send matches.txt to whoever is helping you.");
+    Small(col::dim, "Your last 5 matches, with the game's own log of each, are kept in one file: send matches.txt (attach the file - "
+                    "pasted, it gets cut short). Every start of the game also writes ttt2_NNN.log in the game's logs folder.");
     Gap(6);
-    if (Button("Open the logs folder", { 200, 32 })) { plat::MakeDir(TestLogsDir()); plat::OpenFolder(TestLogsDir()); }
+    if (Button("Open matches.txt's folder", { 220, 32 })) { plat::MakeDir(TestLogsDir()); plat::OpenFolder(TestLogsDir()); }
+    ImGui::SameLine(0, 10);
+    if (Button("Open the game's logs", { 200, 32 }, installed)) { const std::string d = plat::JoinPath(installDir, "logs"); plat::MakeDir(d); plat::OpenFolder(d); }
     if (!plat::SecondPlayer()) {
-        ImGui::SameLine(0, 10);
+        Gap(4);
         if (Button("Test alone: open player 2", { 230, 32 })) plat::Relaunch("--player2");
         Small(col::faint, "Player 2 is a second client on this PC with its own account: search in both to play yourself.");
     } else {
