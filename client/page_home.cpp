@@ -1,26 +1,36 @@
 // TTT2 Client - HOME: the game's state and the way in (play, online, practice), and what still needs doing.
 #include "app_impl.h"
 
+#include <cmath>
 #include <cstdio>
 
 using namespace ui;
 
 void App::Impl::PageHome()
 {
-    // the hero: a banner with slashes in the accent
-    const float bw = ImGui::GetContentRegionAvail().x, bh = 240;
+    // the hero: an angled panel with heavy red blades sweeping through it
+    const float bw = ImGui::GetContentRegionAvail().x, bh = 300;
     const ImVec2 p = ImGui::GetCursorScreenPos();
     ImDrawList* d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(p, { p.x + bw, p.y + bh }, col::card, 14.f);
-    d->PushClipRect(p, { p.x + bw, p.y + bh }, true);
-    for (int i = 0; i < 7; ++i) {
-        const float x = p.x + bw * 0.52f + float(i) * 58.f, k = 120.f;
-        const ImU32 c = i % 3 == 1 ? Alpha(col::red, 0.06f + 0.012f * float(i)) : Alpha(col::accent, 0.05f + 0.015f * float(i));
-        d->AddQuadFilled({ x + k, p.y }, { x + k + 26, p.y }, { x + 26, p.y + bh }, { x, p.y + bh }, c);
+    const float t = Time(), cut = 40;
+    const ImVec2 e = { p.x + bw, p.y + bh };
+    d->PushClipRect(p, e, true);
+    d->AddRectFilledMultiColor(p, e, IM_COL32(26, 6, 10, 240), IM_COL32(70, 6, 18, 240), IM_COL32(30, 4, 10, 240), IM_COL32(8, 3, 5, 240));
+    for (int i = 0; i < 9; ++i) {
+        const float x = p.x + bw * 0.42f + float(i) * 70.f + std::fmod(t * 14.f, 70.f), k = 150.f, wdt = i % 3 == 0 ? 34.f : 14.f;
+        Para(d, { x, p.y }, { x + k + wdt, e.y }, k, Alpha(i % 3 == 0 ? col::accent : col::glow, 0.10f + 0.03f * float(i % 4)));
     }
-    d->AddRectFilledMultiColor(p, { p.x + bw * 0.7f, p.y + bh }, col::card, Alpha(col::card, 0.f), Alpha(col::card, 0.f), col::card);
+    // a huge word behind, leaning, half lit
+    SlantText(d, F.heavy, 230.f, { p.x + bw * 0.46f, p.y - 30 }, IM_COL32(255, 40, 60, 22), "TAG", 0.22f);
+    d->AddRectFilledMultiColor(p, { p.x + bw * 0.65f, e.y }, IM_COL32(10, 3, 5, 235), IM_COL32(10, 3, 5, 0), IM_COL32(10, 3, 5, 0), IM_COL32(10, 3, 5, 235));
     d->PopClipRect();
-    d->AddRect(p, { p.x + bw, p.y + bh }, col::line, 14.f);
+    // the frame: cut top-right and bottom-left corners, red edges
+    d->AddTriangleFilled({ e.x - cut, p.y }, { e.x + 1, p.y - 1 }, { e.x + 1, p.y + cut }, col::bg);
+    d->AddTriangleFilled({ p.x - 1, e.y - cut }, { p.x + cut, e.y + 1 }, { p.x - 1, e.y + 1 }, col::bg);
+    d->AddLine({ e.x - cut, p.y }, { e.x, p.y + cut }, col::accent, 2.f);
+    d->AddLine({ p.x, e.y - cut }, { p.x + cut, e.y }, col::accent, 2.f);
+    d->AddRectFilledMultiColor(p, { p.x + bw * 0.6f, p.y + 3 }, col::glow, Alpha(col::glow, 0.f), Alpha(col::glow, 0.f), col::glow);
+    d->AddRectFilledMultiColor({ p.x + bw * 0.4f, e.y - 2 }, { e.x - cut, e.y }, Alpha(col::accent, 0.f), col::accent, col::accent, Alpha(col::accent, 0.f));
 
     ImGui::SetCursorScreenPos({ p.x + 36, p.y + 30 });
     ImGui::BeginGroup();
@@ -29,8 +39,14 @@ void App::Impl::PageHome()
     else if (buildOutdated) Tag("UPDATE READY", col::accent);
     else Tag("READY", col::green);
     Gap(2);
-    Text(F.heavy, 62.f, col::text, "FIGHT");
-    ImGui::SetCursorPosY(ImGui::GetCursorPosY() - 8);
+    {
+        const ImVec2 q = ImGui::GetCursorScreenPos();
+        const float pulse = 0.5f + 0.5f * std::sin(Time() * 2.f);
+        for (int g = 3; g >= 1; --g)
+            SlantText(d, F.heavy, 96.f, { q.x - float(g) * 2.f, q.y }, Alpha(col::glow, (0.10f + 0.08f * pulse) / float(g)), "FIGHT", 0.22f);
+        SlantText(d, F.heavy, 96.f, q, col::text, "FIGHT", 0.22f);
+        ImGui::Dummy({ 10, 92 });
+    }
     Text(F.body, 14.f, col::dim, installed ? ("Installed in " + installDir).c_str() : "Build the game from your own disc image to start. It takes a few minutes.");
     Gap(16);
     if (!installed) {

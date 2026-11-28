@@ -1,5 +1,8 @@
 // TTT2 Client - ONLINE: your account, your team, the queue, a found match and its result, the leaderboard.
 #include "app_impl.h"
+#include <cctype>
+#include <cstdlib>
+#include <cmath>
 
 #include <cstdio>
 #include <cstring>
@@ -51,7 +54,15 @@ void App::Impl::PageOnline()
 {
     PageHeader("ONLINE", "Ranked and casual matches on the TTT2 server. Rollback netcode, straight into the fight.");
     if (!online) StartOnline();
-    const Online::View v = online->Snapshot();
+    Online::View v = online->Snapshot();
+    if (const char* fake = std::getenv("TTT2_FAKE_VIEW")) {   // UI checks only: show a state without a server
+        v.state = Online::State(std::atoi(fake));
+        v.name = "Dimi"; v.rating = 1520; v.online = 14;
+        v.queueMode = "ranked"; v.queueSide = "any"; v.queueSinceMs = net::NowMs() - 42000;
+        v.match.opponent = "Kazumi_Fan"; v.match.opponentRating = 1488; v.match.mode = "ranked"; v.match.side = "p1";
+        v.match.opponentConn = 1; v.match.opponentRegion = "Europe";
+        v.acceptDeadlineMs = net::NowMs() + 9000;
+    }
     const double now = SDL_GetTicks() / 1000.0;
     char t[240];
 
@@ -145,8 +156,23 @@ void App::Impl::PageOnline()
     } else if (v.state == Online::QUEUED) {
         BeginCard("searching");
         const int secs = int((net::NowMs() - v.queueSinceMs) / 1000);
-        std::snprintf(t, sizeof t, "SEARCHING%s", std::string(size_t(int(now * 2) % 4), '.').c_str());
-        Text(F.heavy, 40.f, col::text, t);
+        {
+            // a ring of blades turning while the server looks
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const ImVec2 c = { p.x + 34, p.y + 34 };
+            for (int i = 0; i < 12; ++i) {
+                const float a = float(i) / 12.f * 6.2832f + Time() * 2.4f;
+                const float fade = float((i + int(Time() * 12.f)) % 12) / 12.f;
+                const ImVec2 u = { std::cos(a), std::sin(a) }, n = { -u.y, u.x };
+                const ImVec2 q0 = { c.x + u.x * 18, c.y + u.y * 18 }, q1 = { c.x + u.x * 32, c.y + u.y * 32 };
+                d->AddQuadFilled({ q0.x + n.x * 2, q0.y + n.y * 2 }, { q1.x + n.x * 5, q1.y + n.y * 5 }, { q1.x - n.x * 1, q1.y - n.y * 1 },
+                                 { q0.x - n.x * 2, q0.y - n.y * 2 }, Alpha(col::accent, 0.15f + 0.85f * fade));
+            }
+            std::snprintf(t, sizeof t, "SEARCHING%s", std::string(size_t(int(now * 2) % 4), '.').c_str());
+            SlantText(d, F.heavy, 46.f, { p.x + 86, p.y + 8 }, col::text, t, 0.2f);
+            ImGui::Dummy({ 10, 72 });
+        }
         const char* side = v.queueSide == "p1" ? "1P side" : v.queueSide == "p2" ? "2P side" : "either side";
         std::snprintf(t, sizeof t, "%s  ·  %s  ·  %d:%02d", v.queueMode == "ranked" ? "Ranked" : "Casual", side, secs / 60, secs % 60);
         Text(F.bold, 15.f, col::accent, t);
@@ -158,9 +184,45 @@ void App::Impl::PageOnline()
         EndCard();
     } else if (v.state == Online::CHECKING || v.state == Online::READY) {
         BeginCard("found");
-        Text(F.heavy, 40.f, col::text, v.state == Online::READY ? "MATCH READY" : "MATCH FOUND");
-        std::snprintf(t, sizeof t, "vs %s (%d)   ·   %s   ·   you are %s", v.match.opponent.c_str(), v.match.opponentRating,
-                      v.match.mode == "ranked" ? "Ranked" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
+        {
+            // the VS strip: you on your side, the opponent on theirs
+            ImDrawList* d = ImGui::GetWindowDrawList();
+            const ImVec2 p = ImGui::GetCursorScreenPos();
+            const float w = ImGui::GetContentRegionAvail().x, h = 118, mid = p.x + w * 0.5f;
+            const bool left = v.match.side != "p2";
+            const float tIn = std::min(1.f, float(Time() - matchSplashAt) / 0.45f), ease = 1.f - (1.f - tIn) * (1.f - tIn);
+            auto plate = [&](float x0, float x1, const std::string& who, int rating, bool me, bool alignRight) {
+                const ImU32 c = me ? col::accent : IM_COL32(60, 60, 70, 255);
+                Para(d, { x0, p.y + 22 }, { x1, p.y + h - 6 }, 26, Alpha(c, 0.85f));
+                Glow(d, { x0, p.y + 22 }, { x1, p.y + h - 6 }, 26, me ? col::glow : col::dim, 0.4f);
+                std::string up = who;
+                for (char& ch : up) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+                const float tw = F.heavy->CalcTextSizeA(38.f, FLT_MAX, 0, up.c_str()).x;
+                SlantText(d, F.heavy, 38.f, { alignRight ? x1 - tw - 50 : x0 + 40, p.y + 34 }, col::ink, up.c_str(), 0.2f);
+                char r[48];
+                std::snprintf(r, sizeof r, "%s  ·  RATING %d", me ? "YOU" : "OPPONENT", rating);
+                const float rw = F.bold->CalcTextSizeA(12.f, FLT_MAX, 0, r).x;
+                d->AddText(F.bold, 12.f, { alignRight ? x1 - rw - 56 : x0 + 46, p.y + 80 }, Alpha(col::ink, 0.8f), r);
+            };
+            const float slide = (1.f - ease) * w * 0.4f;
+            const std::string meName = v.name;
+            if (left) {
+                plate(p.x - slide, mid - 40 - slide * 0.2f, meName, v.rating, true, false);
+                plate(mid + 40 + slide * 0.2f, p.x + w + slide, v.match.opponent, v.match.opponentRating, false, true);
+            } else {
+                plate(p.x - slide, mid - 40 - slide * 0.2f, v.match.opponent, v.match.opponentRating, false, false);
+                plate(mid + 40 + slide * 0.2f, p.x + w + slide, meName, v.rating, true, true);
+            }
+            const float vs = 64.f + 40.f * (1.f - ease);
+            const float vw = F.heavy->CalcTextSizeA(vs, FLT_MAX, 0, "VS").x;
+            for (int g = 4; g >= 1; --g)
+                SlantText(d, F.heavy, vs, { mid - vw * 0.5f + float(g), p.y + 22 + (h - 22 - vs) * 0.5f }, Alpha(col::glow, 0.25f / float(g)), "VS", 0.2f);
+            SlantText(d, F.heavy, vs, { mid - vw * 0.5f, p.y + 22 + (h - 22 - vs) * 0.5f }, col::blue, "VS", 0.2f);
+            const char* head = v.state == Online::READY ? "MATCH READY" : "MATCH FOUND";
+            d->AddText(F.heavy, 18.f, { p.x, p.y - 2 }, col::text, head);
+            ImGui::Dummy({ w, h + 6 });
+        }
+        std::snprintf(t, sizeof t, "%s   ·   you are %s", v.match.mode == "ranked" ? "Ranked" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
         Text(F.bold, 16.f, col::accent, t);
         Gap(2);
         ConnectionBadge(v.match.opponentConn, v.state == Online::READY ? v.match.rtt : 0);

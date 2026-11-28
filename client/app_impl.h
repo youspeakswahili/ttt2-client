@@ -170,7 +170,19 @@ struct App::Impl {
 
     // ------------------------------------------------------------ pages
     void Frame();
-    void Sidebar(float w, float h);
+    void Background(ImVec2 o, ImVec2 size);
+    void TopBar(ImVec2 o, float w, float h);
+    void Menu(ImVec2 o, float w, float h);
+    void PromptBar(ImVec2 o, float w, float h);
+    void MenuSounds();
+    // motion: the page that was showing, when it changed; the menu highlight's position
+    int shownPage = -1;
+    double pageAt = 0;
+    float menuY = -1;
+    unsigned lastHotId = 0, lastActiveId = 0;
+    double lastHoverSound = 0;
+    int lastOnlineState = -1;
+    float matchSplashAt = 0;
     void PageHome();
     void PageOnline();
     void PagePractice();

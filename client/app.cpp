@@ -1,7 +1,12 @@
-// TTT2 Client - the window: a sidebar and six pages (HOME, ONLINE, PRACTICE, CONTROLS, SETTINGS, SETUP), all usable with
+// TTT2 Client - the window: a top bar, a menu and six pages (HOME, ONLINE, PRACTICE, CONTROLS, SETTINGS, SETUP), all usable with
 // a controller (D-pad / stick to move, A to choose). The pages: page_*.cpp; starting the game: game.cpp; controllers:
 // controls.cpp; the look: ui.cpp.
 #include "app_impl.h"
+#include "sfx.h"
+#include "imgui_internal.h"
+#include <cctype>
+#include <cmath>
+#include <cstdint>
 #include "imgui_internal.h"
 
 #include <cstdio>
@@ -174,78 +179,211 @@ void App::Impl::UpdateBanner()
     Gap();
 }
 
-// ---------------------------------------------------------------- the sidebar
-void App::Impl::Sidebar(float w, float h)
+// ---------------------------------------------------------------- the stage behind everything
+namespace {
+float Hash(int i, int salt)
+{
+    uint32_t x = uint32_t(i) * 2654435761u ^ uint32_t(salt) * 40503u;
+    x ^= x >> 13; x *= 0x5bd1e995u; x ^= x >> 15;
+    return float(x & 0xFFFFFF) / float(0xFFFFFF);
+}
+// a controller face button: a ring with its letter
+void PadGlyph(ImDrawList* d, ImVec2 c, const char* s, ImU32 ring)
+{
+    d->AddCircleFilled(c, 11, IM_COL32(0, 0, 0, 160), 20);
+    d->AddCircle(c, 11, ring, 20, 2.f);
+    const ImVec2 ts = F.bold->CalcTextSizeA(12.f, FLT_MAX, 0, s);
+    d->AddText(F.bold, 12.f, { c.x - ts.x * 0.5f, c.y - ts.y * 0.5f }, col::text, s);
+}
+void Shoulder(ImDrawList* d, ImVec2 p, const char* s)
+{
+    const ImVec2 ts = F.bold->CalcTextSizeA(11.f, FLT_MAX, 0, s);
+    d->AddRectFilled(p, { p.x + ts.x + 14, p.y + 20 }, IM_COL32(0, 0, 0, 160), 4.f);
+    d->AddRect(p, { p.x + ts.x + 14, p.y + 20 }, col::dim, 4.f, 0, 1.5f);
+    d->AddText(F.bold, 11.f, { p.x + 7, p.y + 4 }, col::text, s);
+}
+} // namespace
+
+void App::Impl::Background(ImVec2 o, ImVec2 size)
+{
+    ImDrawList* d = ImGui::GetBackgroundDrawList();
+    const float t = Time(), W = size.x, H = size.y;
+    const ImVec2 e = { o.x + W, o.y + H };
+    d->AddRectFilledMultiColor(o, e, IM_COL32(20, 5, 9, 255), IM_COL32(28, 4, 10, 255), IM_COL32(4, 2, 3, 255), IM_COL32(3, 2, 3, 255));
+    // a red heat glow behind the content, breathing slowly
+    const float pulse = 0.75f + 0.25f * std::sin(t * 0.7f);
+    const ImVec2 gc = { o.x + W * 0.72f, o.y + H * 0.34f };
+    for (int i = 14; i >= 1; --i) d->AddCircleFilled(gc, W * 0.05f * float(i), IM_COL32(150, 8, 24, int(7 * pulse)), 48);
+    // light shards: long slanted blades drifting left
+    for (int i = 0; i < 11; ++i) {
+        const float speed = 10.f + 22.f * Hash(i, 1), wdt = 6.f + 60.f * Hash(i, 2) * Hash(i, 2);
+        const float span = W + 600.f;
+        const float x = o.x + std::fmod(Hash(i, 3) * span - t * speed + span * 4, span) - 300.f;
+        const float a = (0.025f + 0.06f * Hash(i, 4)) * (0.6f + 0.4f * std::sin(t * (0.4f + Hash(i, 5)) + float(i)));
+        const float lean = H * 0.55f;
+        Para(d, { x, o.y }, { x + wdt + lean, e.y }, lean, Alpha(i % 4 == 0 ? IM_COL32(255, 120, 90, 255) : col::accent, a));
+    }
+    // embers rising through the frame
+    for (int i = 0; i < 70; ++i) {
+        const float life = 7.f + 9.f * Hash(i, 6), ph = std::fmod(t / life + Hash(i, 7), 1.f);
+        const float x = o.x + W * Hash(i, 8) + std::sin(t * (0.5f + Hash(i, 9)) + float(i)) * 22.f + ph * 80.f;
+        const float y = e.y + 20 - ph * (H + 60);
+        const float r = 0.8f + 2.2f * Hash(i, 10) * Hash(i, 10);
+        const float a = std::sin(ph * 3.14159f) * (0.35f + 0.6f * Hash(i, 11));
+        const ImU32 c = Hash(i, 12) > 0.7f ? IM_COL32(255, 170, 90, 255) : IM_COL32(255, 60, 50, 255);
+        d->AddCircleFilled({ x, y }, r * 3.f, Alpha(c, a * 0.12f), 10);
+        d->AddCircleFilled({ x, y }, r, Alpha(c, a), 8);
+    }
+    // a giant mark of our own, very faint, bottom right
+    {
+        const char* big = "TTT2";
+        const float fs = H * 0.62f;
+        const ImVec2 ts = F.heavy->CalcTextSizeA(fs, FLT_MAX, 0, big);
+        SlantText(d, F.heavy, fs, { e.x - ts.x - 40, e.y - ts.y * 0.92f }, IM_COL32(255, 40, 60, 10), big, 0.22f);
+    }
+    // fine scanlines and a vignette
+    for (float y = o.y; y < e.y; y += 3.f) d->AddLine({ o.x, y }, { e.x, y }, IM_COL32(0, 0, 0, 34));
+    const ImU32 k0 = IM_COL32(0, 0, 0, 0), k1 = IM_COL32(0, 0, 0, 200);
+    d->AddRectFilledMultiColor(o, { o.x + 160, e.y }, k1, k0, k0, k1);
+    d->AddRectFilledMultiColor({ e.x - 160, o.y }, e, k0, k1, k1, k0);
+    d->AddRectFilledMultiColor({ o.x, e.y - 140 }, e, k0, k0, k1, k1);
+}
+
+void App::Impl::TopBar(ImVec2 o, float w, float h)
 {
     ImDrawList* d = ImGui::GetWindowDrawList();
-    const ImVec2 o = ImGui::GetWindowPos();
-    d->AddRectFilled(o, { o.x + w, o.y + h }, col::side);
-    d->AddLine({ o.x + w, o.y }, { o.x + w, o.y + h }, col::line);
-    // the mark and the client's name
-    const ImVec2 m = { o.x + 18, o.y + 18 };
-    if (g_mark) d->AddImage(ImTextureRef(reinterpret_cast<ImTextureID>(g_mark)), m, { m.x + 60, m.y + 60 });
-    ImGui::PushFont(F.heavy, 29.f);
-    d->AddText({ m.x + 70, m.y + 6 }, col::text, "TTT2 CLIENT");
-    ImGui::PopFont();
-    ImGui::PushFont(F.bold, 11.5f);
-    d->AddText({ m.x + 72, m.y + 39 }, col::accent, "TEKKEN TAG TOURNAMENT 2");
-    ImGui::PopFont();
+    d->AddRectFilledMultiColor(o, { o.x + w, o.y + h }, IM_COL32(0, 0, 0, 230), IM_COL32(0, 0, 0, 200), IM_COL32(0, 0, 0, 150), IM_COL32(0, 0, 0, 190));
+    d->AddRectFilledMultiColor({ o.x, o.y + h - 2 }, { o.x + w, o.y + h }, col::accent, Alpha(col::accent, 0.1f), Alpha(col::accent, 0.1f), col::accent);
+    d->AddRectFilled({ o.x, o.y + h - 2 }, { o.x + 300, o.y + h + 1 }, col::glow);
+    // the brand: our mark, the name leaning forward
+    if (g_mark) d->AddImage(ImTextureRef(reinterpret_cast<ImTextureID>(g_mark)), { o.x + 22, o.y + 9 }, { o.x + 22 + h - 18, o.y + h - 9 });
+    SlantText(d, F.heavy, 34.f, { o.x + 30 + h - 18, o.y + 8 }, col::text, "TTT2", 0.22f);
+    const float tx = o.x + 30 + h - 18 + F.heavy->CalcTextSizeA(34.f, FLT_MAX, 0, "TTT2").x + 10;
+    SlantText(d, F.heavy, 34.f, { tx, o.y + 8 }, col::accent, "CLIENT", 0.22f);
+    d->AddText(F.bold, 10.5f, { o.x + 32 + h - 18, o.y + h - 16 }, col::faint, "TAG TOURNAMENT 2  ·  PC");
 
-    ImGui::SetCursorPos({ 0, 100 });
+    // the player plate on the right: name, rating, people online
+    const Online::View v = online ? online->Snapshot() : Online::View{};
+    const bool in = v.state >= Online::LOBBY && v.state <= Online::READY;
+    const float pw = 380, px = o.x + w - pw - 24, py = o.y + 10, ph = h - 22;
+    Para(d, { px, py }, { px + pw, py + ph }, 14, IM_COL32(0, 0, 0, 170));
+    ParaOutline(d, { px, py }, { px + pw, py + ph }, 14, Alpha(col::accent, 0.55f), 1.f);
+    Para(d, { px, py }, { px + 22, py + ph }, 14, col::accent);
+    std::string name = in ? v.name : v.state == Online::NEED_NAME ? std::string("NEW PLAYER") : std::string("OFFLINE");
+    for (char& ch : name) ch = char(std::toupper(static_cast<unsigned char>(ch)));
+    SlantText(d, F.heavy, 24.f, { px + 34, py + 6 }, col::text, name.c_str(), 0.18f);
+    char line[96];
+    if (in) std::snprintf(line, sizeof line, "RATING %d", v.rating);
+    else std::snprintf(line, sizeof line, "%s", v.state == Online::FAILED ? "SERVER UNREACHABLE" : v.state == Online::NEED_NAME ? "PICK A NAME IN ONLINE" : "CONNECTING");
+    d->AddText(F.bold, 11.f, { px + 210, py + 8 }, in ? col::blue : v.state == Online::FAILED ? col::amber : col::dim, line);
+    if (in) std::snprintf(line, sizeof line, "%d ONLINE", v.online);
+    else line[0] = 0;
+    if (line[0]) {
+        const float pulse = 0.5f + 0.5f * std::sin(Time() * 3.f);
+        d->AddCircleFilled({ px + 214, py + 31 }, 6.f, Alpha(col::green, 0.25f * pulse), 12);
+        d->AddCircleFilled({ px + 214, py + 31 }, 3.5f, col::green, 12);
+        d->AddText(F.bold, 11.f, { px + 224, py + 24 }, col::text, line);
+    }
+    if (v.state == Online::QUEUED || v.state == Online::CHECKING || v.state == Online::READY) {
+        const char* q = v.state == Online::QUEUED ? "SEARCHING" : "MATCH FOUND";
+        const float a = 0.55f + 0.45f * std::sin(Time() * 5.f);
+        Para(d, { px - 150, py + 8 }, { px - 12, py + ph - 8 }, 8, Alpha(v.state == Online::QUEUED ? col::accent : col::green, a));
+        d->AddText(F.heavy, 17.f, { px - 128, py + 12 }, col::ink, q);
+    }
+}
+
+void App::Impl::Menu(ImVec2 o, float w, float h)
+{
     static const char* names[] = { "HOME", "ONLINE", "PRACTICE", "CONTROLS", "SETTINGS", "SETUP" };
+    static const char* subs[] = { "Your game at a glance", "Ranked and casual matches", "Training, replays", "Pads, sticks and bindings", "Sound, voice, graphics", "Build and update the game" };
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    // the column: black glass fading to the right
+    d->AddRectFilledMultiColor(o, { o.x + w, o.y + h }, IM_COL32(0, 0, 0, 200), IM_COL32(0, 0, 0, 40), IM_COL32(0, 0, 0, 40), IM_COL32(0, 0, 0, 200));
     const Online::View ov = online ? online->Snapshot() : Online::View{};
+    const float itemH = 66, top = 34;
+    const float targetY = top + float(page) * itemH;
+    if (menuY < 0) menuY = targetY;
+    menuY += (targetY - menuY) * std::min(1.f, ImGui::GetIO().DeltaTime * 16.f);
+    // the sliding red blade under the chosen entry
+    {
+        const ImVec2 a = { o.x - 20, o.y + menuY + 4 }, b = { o.x + w - 10, o.y + menuY + itemH - 4 };
+        Glow(d, a, b, 22, col::glow, 0.8f);
+        Para(d, a, b, 22, col::accent);
+        d->PushClipRect(a, b, true);
+        d->AddRectFilledMultiColor(a, b, Alpha(IM_COL32(255, 120, 120, 255), 0.35f), 0, 0, Alpha(IM_COL32(255, 120, 120, 255), 0.35f));
+        d->PopClipRect();
+        Para(d, { b.x + 6, a.y }, { b.x + 14, b.y }, 22, col::accent);
+    }
     for (int i = 0; i < PAGE_COUNT; ++i) {
         ImGui::PushID(i);
+        ImGui::SetCursorScreenPos({ o.x, o.y + top + float(i) * itemH });
         const ImVec2 p = ImGui::GetCursorScreenPos();
-        const ImVec2 size = { w - 1, 48 };
-        if (ImGui::InvisibleButton("nav", size)) page = Page(i);
+        if (ImGui::InvisibleButton("nav", { w - 10, itemH })) page = Page(i);
         const bool active = page == i, hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
-        if (active) {
-            d->AddRectFilledMultiColor(p, { p.x + size.x, p.y + size.y }, Alpha(col::accent, 0.16f), Alpha(col::accent, 0.0f),
-                                       Alpha(col::accent, 0.0f), Alpha(col::accent, 0.16f));
-            d->AddRectFilled(p, { p.x + 4, p.y + size.y }, col::accent);
-        } else if (hot) {
-            d->AddRectFilled(p, { p.x + size.x, p.y + size.y }, Alpha(col::text, 0.04f));
-        }
-        ImGui::PushFont(F.display, 23.f);
-        d->AddText({ p.x + 30, p.y + 11 }, active || hot ? col::text : col::dim, names[i]);
-        ImGui::PopFont();
-        // a dot where something waits: the setup not done, a match being searched or found
-        if (i == SETUP && (!installed || buildOutdated)) d->AddCircleFilled({ p.x + w - 30, p.y + 24 }, 4.5f, col::amber);
+        const float hv = Anim(ImGui::GetItemID(), hot && !active ? 1.f : 0.f);
+        if (hv > 0.01f) Para(d, { p.x - 20, p.y + 6 }, { p.x + w - 20, p.y + itemH - 6 }, 22, Alpha(col::accent, 0.22f * hv));
+        char num[8];
+        std::snprintf(num, sizeof num, "%02d", i + 1);
+        d->AddText(F.heavy, 16.f, { p.x + 24, p.y + 14 }, active ? Alpha(col::ink, 0.75f) : col::faint, num);
+        const float slide = 8.f * hv;
+        SlantText(d, F.heavy, 33.f, { p.x + 54 + slide, p.y + 6 }, active || hot ? col::text : col::dim, names[i], 0.22f);
+        d->AddText(F.bold, 11.f, { p.x + 58 + slide, p.y + 42 }, active ? Alpha(col::ink, 0.8f) : col::faint, subs[i]);
+        // a mark where something waits: setup not done, a match being searched or found
+        auto flag = [&](ImU32 c) {
+            const float pulse = 0.6f + 0.4f * std::sin(Time() * 4.f);
+            const ImVec2 c0 = { p.x + w - 46, p.y + itemH * 0.5f };
+            d->AddQuadFilled({ c0.x, c0.y - 7 }, { c0.x + 7, c0.y }, { c0.x, c0.y + 7 }, { c0.x - 7, c0.y }, Alpha(c, pulse));
+        };
+        if (i == SETUP && (!installed || buildOutdated)) flag(col::amber);
         if (i == ONLINE && (ov.state == Online::QUEUED || ov.state == Online::CHECKING || ov.state == Online::READY))
-            d->AddCircleFilled({ p.x + w - 30, p.y + 24 }, 4.5f, ov.state == Online::QUEUED ? col::accent : col::green);
+            flag(ov.state == Online::QUEUED ? col::blue : col::green);
         ImGui::PopID();
     }
+    // the right edge: a thin red rule
+    d->AddRectFilledMultiColor({ o.x + w - 1, o.y }, { o.x + w, o.y + h }, Alpha(col::accent, 0.f), Alpha(col::accent, 0.f), Alpha(col::accent, 0.6f), Alpha(col::accent, 0.6f));
+}
 
-    // bottom: status, then the client's version
-    ImGui::SetCursorPos({ 26, h - 196 });
-    ImGui::BeginGroup();
-    auto status = [&](const char* head, const char* value, ImU32 c) {
-        Text(F.bold, 11.f, col::faint, head);
-        Text(F.bold, 14.f, c, value);
-        ImGui::Dummy({ 0, 4 });
+void App::Impl::PromptBar(ImVec2 o, float w, float h)
+{
+    ImDrawList* d = ImGui::GetWindowDrawList();
+    d->AddRectFilled(o, { o.x + w, o.y + h }, IM_COL32(0, 0, 0, 215));
+    d->AddRectFilledMultiColor(o, { o.x + w, o.y + 1 }, Alpha(col::accent, 0.8f), Alpha(col::accent, 0.1f), Alpha(col::accent, 0.1f), Alpha(col::accent, 0.8f));
+    float x = o.x + 30;
+    const float cy = o.y + h * 0.5f;
+    auto hint = [&](const char* glyph, ImU32 ring, const char* what) {
+        PadGlyph(d, { x + 11, cy }, glyph, ring);
+        d->AddText(F.bold, 12.f, { x + 28, cy - 8 }, col::dim, what);
+        x += 40 + F.bold->CalcTextSizeA(12.f, FLT_MAX, 0, what).x + 18;
     };
-    status("GAME", installed ? (gameRunning ? "Running" : "Ready") : "Not set up", installed ? col::text : col::amber);
-    {
-        char t[64];
-        std::snprintf(t, sizeof t, devicesSuspended ? "In use by the game" : devices.empty() ? "None (keyboard works)" : "%zu connected", devices.size());
-        status("CONTROLLERS", t, col::text);
-    }
-    {
-        std::string s = ov.state == Online::LOBBY || ov.state == Online::QUEUED || ov.state == Online::CHECKING || ov.state == Online::READY
-                            ? ov.name + "  ·  " + std::to_string(ov.online) + " online"
-                            : ov.state == Online::NEED_NAME ? std::string("Pick a name") : ov.state == Online::FAILED ? std::string("Can't reach the server") : std::string("Connecting...");
-        status("SERVER", s.c_str(), ov.state == Online::FAILED ? col::amber : col::text);
-    }
-    ImGui::EndGroup();
-    ImGui::SetCursorPos({ 26, h - 34 });
-    {
-        const Updater::State st = updater.GetState();
-        std::string v = std::string("v") + TTT2_CLIENT_VERSION;
-        ImU32 c = col::faint;
-        if (st == Updater::AVAILABLE || st == Updater::DOWNLOADING || st == Updater::READY) { v += "  ·  " + updater.Latest() + " is out"; c = col::accent; }
-        Text(F.bold, 11.5f, c, v.c_str());
-    }
+    hint("A", IM_COL32(90, 210, 120, 255), "SELECT");
+    hint("B", col::accent, "BACK");
+    Shoulder(d, { x, cy - 10 }, "LB");
+    Shoulder(d, { x + 32, cy - 10 }, "RB");
+    d->AddText(F.bold, 12.f, { x + 66, cy - 8 }, col::dim, "MENU");
+    x += 120;
+    d->AddText(F.bold, 12.f, { x, cy - 8 }, col::faint, "F11  FULLSCREEN");
+
+    // right: the game, controllers, version
+    char t[160];
+    const Updater::State st = updater.GetState();
+    const bool upd = st == Updater::AVAILABLE || st == Updater::DOWNLOADING || st == Updater::READY;
+    std::snprintf(t, sizeof t, "GAME %s   ·   %s   ·   v%s%s%s", installed ? (gameRunning ? "RUNNING" : "READY") : "NOT SET UP",
+                  devicesSuspended ? "PADS IN GAME" : devices.empty() ? "KEYBOARD" : (std::to_string(devices.size()) + (devices.size() == 1 ? " PAD" : " PADS")).c_str(),
+                  TTT2_CLIENT_VERSION, upd ? "   ·   NEW: " : "", upd ? updater.Latest().c_str() : "");
+    const ImVec2 ts = F.bold->CalcTextSizeA(12.f, FLT_MAX, 0, t);
+    d->AddText(F.bold, 12.f, { o.x + w - ts.x - 30, cy - 8 }, upd ? col::blue : !installed ? col::amber : col::faint, t);
+}
+
+// Menu sounds: a tick when the highlight moves (mouse or pad), a hit when something is pressed, a swish between pages.
+void App::Impl::MenuSounds()
+{
+    ImGuiContext& g = *ImGui::GetCurrentContext();
+    const double now = ImGui::GetTime();
+    const ImGuiID hot = g.HoveredId ? g.HoveredId : (g.NavCursorVisible ? g.NavId : 0);
+    if (hot && hot != lastHotId && now - lastHoverSound > 0.045) { sfx::Play(sfx::HOVER); lastHoverSound = now; }
+    lastHotId = hot;
+    if (g.ActiveId && g.ActiveId != lastActiveId && g.ActiveIdIsJustActivated) sfx::Play(sfx::SELECT);
+    lastActiveId = g.ActiveId;
 }
 
 // ---------------------------------------------------------------- one frame
@@ -263,22 +401,56 @@ void App::Impl::Frame()
     if (ImGui::IsKeyPressed(ImGuiKey_F11, false) || (ImGui::IsKeyPressed(ImGuiKey_Enter, false) && ImGui::GetIO().KeyAlt)) SetFullscreen(!fullscreen);
     ImGui::GetCurrentContext()->ConfigNavWindowingWithGamepad = false;   // X / Square held: no window switcher
 
+    // the pad: LB / RB step through the menu, B goes back to HOME (not while a binding is being captured or typed)
+    {
+        ImGuiContext& g = *ImGui::GetCurrentContext();
+        const Online::View ov = online ? online->Snapshot() : Online::View{};
+        const bool matchUp = ov.state == Online::CHECKING || ov.state == Online::READY;
+        const bool busy = captureOut >= 0 || keyListen || g.ActiveId != 0 || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId) || (matchUp && page == ONLINE);
+        if (!busy) {
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadL1, false)) page = Page((page + PAGE_COUNT - 1) % PAGE_COUNT);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadR1, false)) page = Page((page + 1) % PAGE_COUNT);
+            if (ImGui::IsKeyPressed(ImGuiKey_GamepadFaceRight, false) && page != HOME) { page = HOME; sfx::Play(sfx::BACK); }
+        }
+    }
+    if (page != shownPage) {
+        if (shownPage >= 0) sfx::Play(sfx::PAGE);
+        shownPage = page;
+        pageAt = ImGui::GetTime();
+    }
+    {
+        const Online::View v = online ? online->Snapshot() : Online::View{};
+        if (v.state == Online::CHECKING && lastOnlineState != Online::CHECKING) { sfx::Play(sfx::ALERT); matchSplashAt = Time(); }
+        lastOnlineState = v.state;
+    }
+    sfx::SetVolume(float(std::clamp(client.GetInt("client", "uisounds", 60), 0, 100)) / 100.f);
+
     const ImGuiViewport* vp = ImGui::GetMainViewport();
+    Background(vp->Pos, vp->Size);
     ImGui::SetNextWindowPos(vp->Pos);
     ImGui::SetNextWindowSize(vp->Size);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 0, 0 });
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, V(col::bg));
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, V(0));
     ImGui::Begin("root", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
 
-    const float sideW = 260;
-    ImGui::BeginChild("side", { sideW, vp->Size.y }, 0, ImGuiWindowFlags_NoScrollbar);
-    Sidebar(sideW, vp->Size.y);
+    const float topH = 70, barH = 46, menuW = 300;
+    const float bodyH = vp->Size.y - topH - barH;
+    TopBar(vp->Pos, vp->Size.x, topH);
+    ImGui::SetCursorScreenPos({ vp->Pos.x, vp->Pos.y + topH });
+    ImGui::BeginChild("menu", { menuW, bodyH }, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    Menu(ImGui::GetWindowPos(), menuW, bodyH);
     ImGui::EndChild();
-    ImGui::SameLine(0, 0);
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 44, 34 });
-    ImGui::BeginChild("main", { 0, vp->Size.y }, ImGuiChildFlags_AlwaysUseWindowPadding);
+
+    // the page slides in from the right and fades up
+    const float tt = std::clamp(float(ImGui::GetTime() - pageAt) / 0.32f, 0.f, 1.f);
+    const float ease = 1.f - (1.f - tt) * (1.f - tt) * (1.f - tt);
+    ImGui::SetCursorScreenPos({ vp->Pos.x + menuW + 40.f * (1.f - ease), vp->Pos.y + topH });
+    ImGui::PushStyleVar(ImGuiStyleVar_Alpha, 0.15f + 0.85f * ease);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, { 40, 30 });
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, V(0));
+    ImGui::BeginChild("main", { vp->Size.x - menuW, bodyH }, ImGuiChildFlags_AlwaysUseWindowPadding);
     UpdateBanner();
     switch (page) {
     case HOME: PageHome(); break;
@@ -291,20 +463,36 @@ void App::Impl::Frame()
     }
     Gap(20);
     ImGui::EndChild();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar(2);
+    // a wipe: a red blade crossing the page as it changes
+    if (tt < 1.f) {
+        ImDrawList* fd = ImGui::GetForegroundDrawList();
+        const float x0 = vp->Pos.x + menuW, wdt = vp->Size.x - menuW;
+        const float x = x0 - 200 + (wdt + 400) * ease;
+        Para(fd, { x - 120, vp->Pos.y + topH }, { x + 60, vp->Pos.y + topH + bodyH }, 180, Alpha(col::accent, 0.55f * (1.f - tt)));
+    }
 
-    // a short note at the bottom (saved, errors)
+    ImGui::SetCursorScreenPos({ vp->Pos.x, vp->Pos.y + vp->Size.y - barH });
+    ImGui::BeginChild("prompts", { vp->Size.x, barH }, 0, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoNav);
+    PromptBar(ImGui::GetWindowPos(), vp->Size.x, barH);
+    ImGui::EndChild();
+
+    // a short note above the prompt bar (saved, errors)
     if (!note.empty() && now - noteAt < 3.0) {
         ImDrawList* d = ImGui::GetForegroundDrawList();
-        ImGui::PushFont(F.bold, 14.f);
-        const ImVec2 ts = ImGui::CalcTextSize(note.c_str());
-        const ImVec2 p = { vp->Pos.x + sideW + (vp->Size.x - sideW - ts.x) * 0.5f - 18, vp->Pos.y + vp->Size.y - 64 };
-        d->AddRectFilled(p, { p.x + ts.x + 36, p.y + 38 }, col::cardHi, 19.f);
-        d->AddRect(p, { p.x + ts.x + 36, p.y + 38 }, Alpha(col::accent, 0.5f), 19.f);
-        d->AddText({ p.x + 18, p.y + 10 }, col::text, note.c_str());
-        ImGui::PopFont();
+        const float in = std::min(1.f, float(now - noteAt) / 0.18f), out = std::min(1.f, float(3.0 - (now - noteAt)) / 0.3f);
+        const float a = std::min(in, out);
+        const ImVec2 ts = F.bold->CalcTextSizeA(14.f, FLT_MAX, 0, note.c_str());
+        const ImVec2 p = { vp->Pos.x + menuW + (vp->Size.x - menuW - ts.x) * 0.5f - 30, vp->Pos.y + vp->Size.y - barH - 58 + 10.f * (1.f - in) };
+        const ImVec2 b = { p.x + ts.x + 60, p.y + 40 };
+        Glow(d, p, b, 12, col::glow, 0.5f * a);
+        Para(d, p, b, 12, Alpha(IM_COL32(16, 6, 9, 255), 0.95f * a));
+        Para(d, p, { p.x + 22, b.y }, 12, Alpha(col::accent, a));
+        d->AddText(F.bold, 14.f, { p.x + 34, p.y + 11 }, Alpha(col::text, a), note.c_str());
     }
     ImGui::End();
+    MenuSounds();
 }
 
 // ---------------------------------------------------------------- App
@@ -329,12 +517,12 @@ void App::Init(SDL_Window* window, float scale)
     io.FontDefault = F.body;
 
     ImGuiStyle& s = ImGui::GetStyle();
-    s.FrameRounding = 7;
-    s.GrabRounding = 7;
+    s.FrameRounding = 0;
+    s.GrabRounding = 0;
     s.GrabMinSize = 14;
-    s.PopupRounding = 8;
-    s.ScrollbarRounding = 6;
-    s.ScrollbarSize = 10;
+    s.PopupRounding = 0;
+    s.ScrollbarRounding = 0;
+    s.ScrollbarSize = 6;
     s.FramePadding = { 12, 8 };
     s.ItemSpacing = { 10, 8 };
     s.WindowBorderSize = 0;
@@ -347,9 +535,9 @@ void App::Init(SDL_Window* window, float scale)
     c[ImGuiCol_ChildBg] = V(0);
     c[ImGuiCol_PopupBg] = V(col::cardHi);
     c[ImGuiCol_Border] = V(col::line);
-    c[ImGuiCol_FrameBg] = V(IM_COL32(12, 12, 16, 255));
-    c[ImGuiCol_FrameBgHovered] = V(IM_COL32(30, 30, 38, 255));
-    c[ImGuiCol_FrameBgActive] = V(IM_COL32(36, 36, 46, 255));
+    c[ImGuiCol_FrameBg] = V(IM_COL32(8, 4, 6, 230));
+    c[ImGuiCol_FrameBgHovered] = V(IM_COL32(40, 12, 18, 255));
+    c[ImGuiCol_FrameBgActive] = V(IM_COL32(58, 14, 22, 255));
     c[ImGuiCol_SliderGrab] = V(col::accent);
     c[ImGuiCol_SliderGrabActive] = V(col::blue);
     c[ImGuiCol_Header] = V(Alpha(col::accent, 0.2f));
@@ -357,8 +545,16 @@ void App::Init(SDL_Window* window, float scale)
     c[ImGuiCol_HeaderActive] = V(Alpha(col::accent, 0.4f));
     c[ImGuiCol_CheckMark] = V(col::accent);
     c[ImGuiCol_ScrollbarBg] = V(0);
-    c[ImGuiCol_ScrollbarGrab] = V(col::line);
-    c[ImGuiCol_NavCursor] = V(col::accent);
+    c[ImGuiCol_ScrollbarGrab] = V(col::accentDeep);
+    c[ImGuiCol_ScrollbarGrabHovered] = V(col::accent);
+    c[ImGuiCol_Button] = V(col::cardHi);
+    c[ImGuiCol_ButtonHovered] = V(col::hover);
+    c[ImGuiCol_ButtonActive] = V(col::accent);
+    c[ImGuiCol_TableBorderLight] = V(col::line);
+    c[ImGuiCol_TableBorderStrong] = V(col::line);
+    c[ImGuiCol_TableRowBgAlt] = V(IM_COL32(255, 255, 255, 6));
+    c[ImGuiCol_Separator] = V(col::line);
+    c[ImGuiCol_NavCursor] = V(col::blue);
     c[ImGuiCol_TextSelectedBg] = V(Alpha(col::accent, 0.35f));
     s.ScaleAllSizes(scale);
     s.FontScaleDpi = scale;

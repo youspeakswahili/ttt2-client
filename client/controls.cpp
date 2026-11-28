@@ -364,7 +364,7 @@ void App::Impl::Visualizer(Device* dv, float height)
     const ImVec2 p = ImGui::GetCursorScreenPos();
     const float w = ImGui::GetContentRegionAvail().x;
     ImDrawList* d = ImGui::GetWindowDrawList();
-    d->AddRectFilled(p, { p.x + w, p.y + height }, IM_COL32(13, 13, 17, 255), 10.f);
+    d->AddRectFilled(p, { p.x + w, p.y + height }, IM_COL32(13, 13, 17, 255));
     auto held = [&](int out) { return dv && PictureHeld(*dv, out); };
     const bool stick = !dv || ShowAsStick(*dv);
     // under the picture: switch it when a controller is guessed wrong (kept for that controller)
@@ -434,7 +434,7 @@ void App::Impl::Visualizer(Device* dv, float height)
         ImGui::PushFont(F.bold, 14.f);
         const char* msg = "Connect a controller";
         const ImVec2 ts = ImGui::CalcTextSize(msg);
-        d->AddRectFilled({ p.x, p.y }, { p.x + w, p.y + height }, Alpha(col::bg, 0.6f), 10.f);
+        d->AddRectFilled({ p.x, p.y }, { p.x + w, p.y + height }, Alpha(col::bg, 0.6f));
         d->AddText({ p.x + (w - ts.x) * 0.5f, p.y + (height - ts.y) * 0.5f }, col::dim, msg);
         ImGui::PopFont();
     }
@@ -464,8 +464,8 @@ void App::Impl::PageControls()
         if (ImGui::InvisibleButton("dev", { w, 54 }) && captureOut < 0) selectedGuid = dvc.guid;
         const bool hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
         ImDrawList* d = ImGui::GetWindowDrawList();
-        d->AddRectFilled(p, { p.x + w, p.y + 54 }, sel ? Alpha(col::accent, 0.12f) : hot ? col::cardHi : 0, 8.f);
-        if (sel) d->AddRect(p, { p.x + w, p.y + 54 }, Alpha(col::accent, 0.6f), 8.f);
+        d->AddRectFilled(p, { p.x + w, p.y + 54 }, sel ? Alpha(col::accent, 0.12f) : hot ? col::cardHi : 0);
+        if (sel) d->AddRect(p, { p.x + w, p.y + 54 }, Alpha(col::accent, 0.6f), 0, 1.5f);
         ImGui::PushFont(F.bold, 14.f);
         d->AddText({ p.x + 12, p.y + 9 }, col::text, dvc.name.c_str());
         ImGui::PopFont();

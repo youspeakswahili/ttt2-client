@@ -178,8 +178,15 @@ void App::Impl::PageSettings()
         int v = fullscreen ? 1 : 0;
         RowLabel("Client window", "F11 or Alt+Enter switches too.", kCtl);
         if (Segmented("clientfs", &v, fs, 2, kCtl)) SetFullscreen(v == 1);
+        Gap(10);
+        {
+            int ui = std::clamp(client.GetInt("client", "uisounds", 60), 0, 100);
+            RowLabel("Menu sounds", "The ticks and hits as you move around the client. 0% turns them off.", kCtl);
+            if (Percent("##uisounds", &ui, 100, kCtl)) client.Set("client", "uisounds", std::to_string(ui));
+            if (ImGui::IsItemDeactivatedAfterEdit()) SaveClient();
+        }
         Gap(4);
-        Small(col::faint, "The whole client works with a controller: D-pad or stick to move, A / Cross to choose.");
+        Small(col::faint, "The whole client works with a controller: D-pad or stick to move, A / Cross to choose, B / Circle back to HOME, LB / RB to step through the menu.");
         EndCard();
     }
 }

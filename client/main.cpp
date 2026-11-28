@@ -8,6 +8,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 #include "app.h"
 #include "platform.h"
+#include "sfx.h"
 #include <cstdlib>
 #include <cstring>
 #include <string>
@@ -65,6 +66,7 @@ int main(int argc, char** argv)
         SDL_UpdateJoysticks();
     }
 
+    if (!shotFile) sfx::Init();
     App app;
     app.Init(window, scale);
     if (shotPage >= 0) app.SetPage(shotPage);
@@ -88,7 +90,7 @@ int main(int argc, char** argv)
         app.Frame();
         if (app.WantsQuit()) running = false;
         ImGui::Render();
-        SDL_SetRenderDrawColor(renderer, 9, 9, 12, 255);
+        SDL_SetRenderDrawColor(renderer, 6, 4, 6, 255);
         SDL_RenderClear(renderer);
         ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), renderer);
         static const int shotFrames = std::getenv("TTT2_SHOT_FRAMES") ? std::atoi(std::getenv("TTT2_SHOT_FRAMES")) : 6;
@@ -99,6 +101,7 @@ int main(int argc, char** argv)
         SDL_RenderPresent(renderer);
     }
 
+    sfx::Shutdown();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
     ImGui::DestroyContext();
