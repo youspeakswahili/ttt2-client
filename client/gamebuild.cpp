@@ -153,7 +153,11 @@ bool Build(const std::string& dest, const std::string& rexglue, const std::strin
             s.say("Turning the game into code (a minute or two)", at(0.2f));
             std::string err;
             const int rc = plat::RunHiddenAndWait(rexglue, "--log-file " + Quote(logFile) + " codegen " + Quote(plat::JoinPath(work, "ttt2_manifest.toml")), work, err, {});
-            if (rc != 0 || !plat::FileExists(plat::JoinPath(gen, "ttt2_init.cpp"))) {
+            // judged by what it wrote: rexglue can crash while shutting down after a finished run (MEASURED 2026-11-28:
+            // "Codegen summary: 424 written", then 0xC0000374 on exit) - the fingerprint below checks the code itself
+            const bool wrote = plat::FileExists(plat::JoinPath(gen, "codegen.build.stamp")) && plat::FileExists(plat::JoinPath(gen, "ttt2_init.cpp"));
+            if (rc != 0 && wrote) s.line("rexglue stopped with code " + std::to_string(rc) + " after writing the code; carrying on.");
+            if (!wrote) {
                 error = "turning the game into code failed (code " + std::to_string(rc) + (err.empty() ? "" : ", " + err) + "; see \"setup log.txt\")";
                 return false;
             }
