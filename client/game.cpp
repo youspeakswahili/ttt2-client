@@ -356,9 +356,17 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     if (solo) c2 = c1;
     for (int tries = 0; (c2 == roster::kRandom || (!solo && c2 == c1)) && tries < 50; ++tries) c2 = RandomCharacter();
     matchTeam = solo ? std::string(roster::CharacterName(c1)) : std::string(roster::CharacterName(c1)) + " and " + roster::CharacterName(c2);
-    env.insert(env.end(), { { "TTT2_BOOT", "versus" }, { "TTT2_FIGHTERS", std::to_string(c1) + "," + std::to_string(c2) },
+    // Ranked: the game's own ranked match - its RANKED MATCH, its ranks and rank points, kept in each player's save as
+    // the game always kept them - booted straight to its ranked character select (these picks), its quick match finding
+    // the opponent's session over this match's link; the fight's keys go the direct way. The game closes after the
+    // match. Casual: straight into an offline versus fight, as before.
+    const bool gameRanked = m.mode == "ranked" && client.GetInt("online", "game_ranks", 1) != 0;
+    env.insert(env.end(), { { "TTT2_BOOT", gameRanked ? "online" : "versus" }, { "TTT2_FIGHTERS", std::to_string(c1) + "," + std::to_string(c2) },
                             { "TTT2_NAME", ov.name }, { "TTT2_OPP_NAME", m.opponent },
                             { "TTT2_MMR", std::to_string(ov.rating) }, { "TTT2_OPP_MMR", std::to_string(m.opponentRating) } });
+    if (gameRanked)
+        env.insert(env.end(), { { "TTT2_GAME_RANKED", "1" }, { "TTT2_MATCH_KIND", "ranked" }, { "TTT2_ONLINE_FAST", "1" },
+                                { "TTT2_ONLINE_PICKS", "1" }, { "TTT2_LIVE_EXIT", "1" } });
     {
         char stamp[40] = "match";
         const std::time_t now = std::time(nullptr);
