@@ -76,9 +76,8 @@ std::string InstalledStamp(const std::string& dest)
 }
 std::string KitStamp()
 {
-    static std::string cached;
-    if (cached.empty()) cached = plat::Sha256File(plat::JoinPath(plat::JoinPath(KitDir(), "lib"), "libttt2own.a"));
-    return cached;
+    // read each time (a ~2 MB file, checked only now and then): a kit updated while the client is open is seen
+    return plat::Sha256File(plat::JoinPath(plat::JoinPath(KitDir(), "lib"), "libttt2own.a"));
 }
 
 bool Build(const std::string& dest, const std::string& rexglue, const std::string& logFile, float p0, float p1, const Steps& s,
