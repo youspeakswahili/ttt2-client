@@ -360,11 +360,12 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     // the game always kept them - booted straight to its ranked character select (these picks), its quick match finding
     // the opponent's session over this match's link; the fight's keys go the direct way. The game closes after the
     // match. Casual: straight into an offline versus fight, as before.
-    // Casual: the game's own PLAYER MATCH room, booted the fast way (0.4's quick boot): the room's own character select
-    // with these picks, the game's stage select and music, the fight's keys the direct way with rollback - as ranked,
-    // without the ranks ([online] casual_room=0: the old offline versus fight)
+    // Casual: straight into a VERSUS fight - the offline entry with VERSUS's flags, the game's own versus character
+    // select filled in with both teams, a stage random but the same on both PCs, the match's rules (3 rounds, the
+    // time choice 2); the game makes the VS screen, the stage and its music; the keys the direct way with rollback
+    // ([online] casual_room=1: the game's PLAYER MATCH room instead)
     const bool gameRanked = m.mode == "ranked" && client.GetInt("online", "game_ranks", 1) != 0;
-    const bool casualRoom = !gameRanked && client.GetInt("online", "casual_room", 1) != 0;
+    const bool casualRoom = !gameRanked && client.GetInt("online", "casual_room", 0) != 0;
     env.insert(env.end(), { { "TTT2_BOOT", (gameRanked || casualRoom) ? "online" : "versus" }, { "TTT2_FIGHTERS", std::to_string(c1) + "," + std::to_string(c2) },
                             { "TTT2_NAME", ov.name }, { "TTT2_OPP_NAME", m.opponent },
                             { "TTT2_MMR", std::to_string(ov.rating) }, { "TTT2_OPP_MMR", std::to_string(m.opponentRating) } });
