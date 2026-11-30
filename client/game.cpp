@@ -63,7 +63,7 @@ Env App::Impl::CommonEnv()
         // voice chat
         { "TTT2_VOICE", client.Get("voice", "mode", "ptt") },
         { "TTT2_VOICE_KEY", std::to_string(client.GetInt("voice", "key", 0x14)) },
-        { "TTT2_MUTE_KEY", std::to_string(client.GetInt("voice", "mute_key", 0x77)) },
+        { "TTT2_MUTE_KEY", std::to_string(client.GetInt("voice", "mute_key", 0x4D)) },
         { "TTT2_VOICE_VOLUME", std::to_string(client.GetInt("voice", "volume", 100)) },
         { "TTT2_MIC_VOLUME", std::to_string(client.GetInt("voice", "mic", 100)) },
         { "TTT2_MIC_DEVICE", client.Get("voice", "mic_device", "") },
@@ -88,21 +88,22 @@ Env App::Impl::CommonEnv()
 Env App::Impl::GraphicsEnv()
 {
     int scale = std::clamp(game.GetInt("Graphics", "Scale", 2), 1, 3);
+    // How the console's 10 MB of on-chip picture memory (EDRAM) is done. "rtv": a real render target for every place,
+    // pitch and format the game draws to, never freed - at 1440p ~4 GB of them (MEASURED 2026-11-30, a friend's RTX 3080
+    // with other programs holding half its memory: thrown away and remade 9 times in 90 s, the game at 30-45 fps).
+    // "rov": the EDRAM as one buffer the shaders write in order (rasterizer ordered views): 40 MB at 1440p, 90 MB at 4K,
+    // whatever the card has free. Auto: rov from 1440p up, rtv at 720p ([Graphics] Path 1 rtv, 2 rov)
+    const int path = std::clamp(game.GetInt("Graphics", "Path", 0), 0, 2);
+    const bool rov = path == 2 || (path == 0 && scale >= 2);
     // 4K's render targets outgrow a card with under ~14 GB (MEASURED 2026-11-28, RTX 3080 10 GB: 10.5 of 10.9 GB used,
-    // the targets thrown away and remade 38 times in 7 minutes - a hitch each time): drawn at 1440p there instead
-    if (scale == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) scale = 2;
-    // 1440p's render targets need ~4 GB of their own (MEASURED 2026-11-30, a friend's RTX 3080 with other programs holding
-    // half of it: a 4.3-5.5 GB budget, the targets at 3.8 GB thrown away 9 times in 90 s - the game at 30-45 steps a
-    // second, the opponent waiting): with under 6.5 GB free for the game it is drawn at 720p for that match
-    if (scale == 2) {
-        const int freeMb = plat::VideoMemoryFreeMB();
-        if (freeMb > 0 && freeMb < 6500) scale = 1;
-    }
+    // the targets thrown away and remade 38 times in 7 minutes): with rtv drawn at 1440p there instead
+    if (!rov && scale == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) scale = 2;
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
     const int aniso = std::clamp(game.GetInt("Graphics", "Aniso", 4), -1, 5);
     const int mode = std::clamp(game.GetInt("Graphics", "Mode", 1), 0, 2);
     static const char* aaName[] = { "none", "fxaa", "fxaa_extreme" };
-    return { { "REX_GPU_RESOLUTION_SCALE_X", std::to_string(scale) },
+    return { { "REX_GPU_D3D12_RENDER_TARGET_PATH", rov ? "rov" : "rtv" },   // (a card without ordered views: the game uses rtv)
+             { "REX_GPU_RESOLUTION_SCALE_X", std::to_string(scale) },
              { "REX_GPU_RESOLUTION_SCALE_Y", std::to_string(scale) },
              { "REX_GPU_XENOS_SWAP_POST_EFFECT", aaName[aa] },
              { "REX_GPU_ANISOTROPIC_OVERRIDE", std::to_string(aniso) },
@@ -162,7 +163,7 @@ void App::Impl::WriteLive()
 {
     const std::string t = "game_volume=" + std::to_string(client.GetInt("sound", "volume", 100)) +
                           "\nmode=" + client.Get("voice", "mode", "ptt") + "\nkey=" + std::to_string(client.GetInt("voice", "key", 0x14)) +
-                          "\nmute_key=" + std::to_string(client.GetInt("voice", "mute_key", 0x77)) +
+                          "\nmute_key=" + std::to_string(client.GetInt("voice", "mute_key", 0x4D)) +
                           "\nvolume=" + std::to_string(client.GetInt("voice", "volume", 100)) +
                           "\nmic=" + std::to_string(client.GetInt("voice", "mic", 100)) + "\nend=1\n";
     plat::WriteText(plat::JoinPath(plat::ClientDataDir(), "live.ini"), t);

@@ -79,7 +79,7 @@ void App::Impl::PageSettings()
             if (m == 1)
                 KeyBindRow("key", "Push-to-talk key", "Hold it to talk while the game is in front. Click, then press any key or mouse button (Esc cancels).", 0x14);
             else
-                KeyBindRow("mute_key", "Mute key", "Press it in the game to mute or unmute your microphone (MIC MUTED shows in the corner). Click, then press a key.", 0x77);
+                KeyBindRow("mute_key", "Mute key", "Press it in the game to mute or unmute your microphone (MIC MUTED shows in the corner). Click, then press a key.", 0x4D);
             Divider();
             RowLabel("Microphone", "The one you talk into.", kCtl);
             AudioCombo("##micdev", "mic_device", true, kCtl);
@@ -119,12 +119,18 @@ void App::Impl::PageSettings()
         RowLabel("Render resolution", "How many pixels the game is drawn with: 1x, 2x or 3x the original 1280x720 (the console's graphics only scale by whole "
                  "steps, so there is no 1080p step). On a 1080p screen pick 1440p: it is drawn sharper, then fitted to your screen.", kCtl);
         seg("Graphics", "Scale", 2, sc, 3, scv);
-        if (game.GetInt("Graphics", "Scale", 2) == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) {
+        if (game.GetInt("Graphics", "Scale", 2) == 3 && game.GetInt("Graphics", "Path", 0) == 1 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) {
             char t[200];
             std::snprintf(t, sizeof t, "Your graphics card has %.0f GB. 4K needs about 14 GB, or the game stutters as it runs out, so it is drawn at 1440p.",
                           plat::VideoMemoryMB() / 1024.0);
             Small(col::amber, t);
         }
+        Divider();
+        static const char* rpn[] = { "Auto", "Fast", "Accurate" };
+        RowLabel("Renderer", "How the console's picture memory is done. Accurate: one small buffer, so 1440p and 4K fit on any card "
+                 "(Auto uses it from 1440p up). Fast: a full picture for every target - quicker on a weak card, but 1440p needs ~4 GB of "
+                 "free video memory and 4K ~14 GB.", kCtl);
+        seg("Graphics", "Path", 0, rpn, 3);
         Divider();
         static const char* aan[] = { "Off", "FXAA", "FXAA extreme" };
         RowLabel("Anti-aliasing", "Smooths jagged edges.", kCtl);
