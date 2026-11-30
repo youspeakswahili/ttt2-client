@@ -8,6 +8,7 @@
 #include "imgui_impl_sdlrenderer3.h"
 #include "app.h"
 #include "platform.h"
+#include "padfeed.h"
 #include "sfx.h"
 #include <cstdlib>
 #include <cstring>
@@ -23,7 +24,9 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--player2") == 0) plat::UseSecondPlayer();   // before anything reads the data folders
 
-    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");   // presses in the game must not move the client
+    // the controllers are read in the background too: the client hands them to the game (padfeed.cpp). The client's own
+    // menus take pad presses only while its window is in front (below)
+    SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     // the same device settings as the game's controller layer (input/xinput_layer.cpp), so a stick has the same GUID
     // and the same button numbers here as in the game - a map made here then works there
     SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
@@ -34,6 +37,7 @@ int main(int argc, char** argv)
         return 1;
     }
     SDL_AddGamepadMappingsFromIO(SDL_IOFromConstMem(kGameControllerDb, sizeof kGameControllerDb - 1), true);
+    if (!shotFile) padfeed::Start();
     float scale = shotFile ? 1.f : SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (scale <= 0) scale = 1;
     const int w = int(1280 * scale), h = int(800 * scale);
@@ -88,6 +92,15 @@ int main(int argc, char** argv)
             if (e.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED && e.window.windowID == SDL_GetWindowID(window)) running = false;
         }
         if (SDL_GetWindowFlags(window) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
+        {   // pads drive the client's menus only while it is in front (the game has them otherwise)
+            static int front = -1;
+            const int now = (SDL_GetWindowFlags(window) & SDL_WINDOW_INPUT_FOCUS) ? 1 : 0;
+            if (now != front) {
+                front = now;
+                if (now) ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_AutoAll);
+                else ImGui_ImplSDL3_SetGamepadMode(ImGui_ImplSDL3_GamepadMode_Manual, nullptr, 0);
+            }
+        }
         ImGui_ImplSDLRenderer3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         ImGui::NewFrame();
@@ -105,6 +118,7 @@ int main(int argc, char** argv)
         SDL_RenderPresent(renderer);
     }
 
+    padfeed::Stop();
     sfx::Shutdown();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

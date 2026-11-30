@@ -331,12 +331,9 @@ void App::Impl::Menu(ImVec2 o, float w, float h)
         const bool active = page == i, hot = ImGui::IsItemHovered() || ImGui::IsItemFocused();
         const float hv = Anim(ImGui::GetItemID(), hot && !active ? 1.f : 0.f);
         if (hv > 0.01f) Para(d, { p.x - 20, p.y + 6 }, { p.x + w - 20, p.y + itemH - 6 }, 22, Alpha(col::accent, 0.22f * hv));
-        char num[8];
-        std::snprintf(num, sizeof num, "%02d", i + 1);
-        d->AddText(F.heavy, 16.f, { p.x + 24, p.y + 14 }, active ? Alpha(col::ink, 0.75f) : col::faint, num);
         const float slide = 8.f * hv;
-        SlantText(d, F.heavy, 33.f, { p.x + 54 + slide, p.y + 6 }, active || hot ? col::text : col::dim, names[i], 0.22f);
-        d->AddText(F.bold, 11.f, { p.x + 58 + slide, p.y + 42 }, active ? Alpha(col::ink, 0.8f) : col::faint, subs[i]);
+        SlantText(d, F.heavy, 33.f, { p.x + 26 + slide, p.y + 6 }, active || hot ? col::text : col::dim, names[i], 0.22f);
+        d->AddText(F.bold, 11.f, { p.x + 30 + slide, p.y + 42 }, active ? Alpha(col::ink, 0.8f) : col::faint, subs[i]);
         // a mark where something waits: setup not done, a match being searched or found
         auto flag = [&](ImU32 c) {
             const float pulse = 0.6f + 0.4f * std::sin(Time() * 4.f);

@@ -1,4 +1,5 @@
 #include "builder.h"
+#include <filesystem>
 #include "gamebuild.h"
 #include "platform.h"
 #include "xdvdfs.h"
@@ -188,10 +189,22 @@ void Builder::Run(BuildRequest r)
         const std::string rel = f.substr(engine.size() + 1);
         if (rel == plat::kGameExe) continue;   // (an old client's own build: never copied; the game is built below)
         const std::string to = plat::JoinPath(r.dest, rel);
+        // the shaders compiled ahead (cache\shaders\shareable: the game's descriptions of every shader and pipeline
+        // seen in our matches - the game builds them all as it starts, so none is first met in a fight): given to a
+        // player whose own are fewer, never over a fuller set of their own
+        if (rel.rfind("cache", 0) == 0) {
+            std::error_code ec1, ec2;
+            const auto mine = std::filesystem::file_size(std::filesystem::u8path(to), ec1);
+            const auto ours = std::filesystem::file_size(std::filesystem::u8path(f), ec2);
+            if (!ec1 && !ec2 && mine >= ours) continue;
+        }
         const size_t slash = to.find_last_of("\\/");
         if (slash != std::string::npos) plat::MakeDir(to.substr(0, slash));
         if (!plat::CopyFileTo(f, to, err)) return fail("could not copy " + rel + " (" + err + "). Is the game still running?");
     }
+    // the old controller layer (a DLL standing in for Windows' XInput) is gone: the client hands the controllers to the
+    // game itself now (padfeed.cpp); a copy left from an older client would read the pads a second time
+    for (const char* old : { "xinput1_4.dll", "xinput9_1_0.dll" }) plat::DeleteFileAt(plat::JoinPath(r.dest, old));
     // 4. the game itself, built on this PC from the disc's code (gamebuild.cpp)
     {
         gamebuild::Steps steps{ [this](const std::string& t, float p) { Say(t, p); }, [this](const std::string& t) { Line(t); } };

@@ -263,4 +263,26 @@ struct SharedPads {
 };
 inline const wchar_t* SharedPadsName() { return L"Local\\TTT2ClientPads"; }
 
+// Client -> game (0.5.16 on): the controllers as the game gets them. The client reads every controller itself, with
+// the same SDL it shows on its CONTROLS page (so a map made there is the map played with), applies the player's map,
+// and writes the finished Xbox 360 state here about 1000 times a second; the game's own code (ttt2_hooks.cpp, the
+// controller read) takes player slot N's state from here while the feed is alive. No DLL in the game's folder.
+struct PadFeed {
+    static constexpr uint32_t kMagic = 0x46444150;   // "PADF"
+    struct Pad {
+        uint16_t buttons;          // XINPUT_GAMEPAD wButtons
+        uint8_t lt, rt;            // triggers 0..255
+        int16_t lx, ly, rx, ry;    // sticks, XInput's signs (up +)
+    };
+    uint32_t magic;
+    uint32_t version;              // 1
+    volatile uint32_t alive;       // GetTickCount() of the last write
+    volatile uint32_t connected;   // bit per slot with a controller
+    volatile uint32_t seq;         // odd while a write is under way
+    Pad pad[4];                    // slot N: the Nth controller plugged in
+    Pad merged;                    // every controller together (an online match: one player a PC, any pad plays)
+    char names[4][64];
+};
+inline const wchar_t* PadFeedName() { return L"Local\\TTT2PadFeed"; }
+
 } // namespace ttt2

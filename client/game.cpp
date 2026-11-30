@@ -94,15 +94,16 @@ Env App::Impl::GraphicsEnv()
     // "rov": the EDRAM as one buffer the shaders write in order (rasterizer ordered views): 40 MB at 1440p, 90 MB at 4K,
     // whatever the card has free. Auto: rov from 1440p up, rtv at 720p ([Graphics] Path 1 rtv, 2 rov)
     const int path = std::clamp(game.GetInt("Graphics", "Path", 0), 0, 2);
-    const bool rov = path == 2 || (path == 0 && scale >= 2);
-    // 4K's render targets outgrow a card with under ~14 GB (MEASURED 2026-11-28, RTX 3080 10 GB: 10.5 of 10.9 GB used,
-    // the targets thrown away and remade 38 times in 7 minutes): with rtv drawn at 1440p there instead
-    if (!rov && scale == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) scale = 2;
+    // Auto: rtv - its shaders and pipelines ship compiled ahead (cache); rov met every pipeline new in the first
+    // fights (MEASURED 2026-11-30: 2 s stalls in the first 20 s of a match, 35 steps a second)
+    const bool rov = path == 2;
+    // (the resolution is always the one chosen: never lowered behind the player's back)
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
     const int aniso = std::clamp(game.GetInt("Graphics", "Aniso", 4), -1, 5);
     const int mode = std::clamp(game.GetInt("Graphics", "Mode", 1), 0, 2);
     static const char* aaName[] = { "none", "fxaa", "fxaa_extreme" };
-    return { { "REX_GPU_D3D12_RENDER_TARGET_PATH", rov ? "rov" : "rtv" },   // (a card without ordered views: the game uses rtv)
+    return { { "TTT2_FPS_COUNTER", std::to_string(std::clamp(game.GetInt("Graphics", "Fps", 0), 0, 4)) },
+             { "REX_GPU_D3D12_RENDER_TARGET_PATH", rov ? "rov" : "rtv" },   // (a card without ordered views: the game uses rtv)
              { "REX_GPU_RESOLUTION_SCALE_X", std::to_string(scale) },
              { "REX_GPU_RESOLUTION_SCALE_Y", std::to_string(scale) },
              { "REX_GPU_XENOS_SWAP_POST_EFFECT", aaName[aa] },
