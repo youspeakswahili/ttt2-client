@@ -122,6 +122,7 @@ Env App::Impl::GraphicsEnv()
 bool App::Impl::Launch(Env env, uintptr_t& proc, std::string& note)
 {
     note.clear();
+    if (&proc == &gameProc && warmStep >= 0) { note = "Compiling shaders first (one time) - it shows its progress at the top."; return false; }
     if (!BringBuild(note)) return false;
     std::string err;
     proc = plat::LaunchWithEnv(installDir, plat::kGameExe, env, err);

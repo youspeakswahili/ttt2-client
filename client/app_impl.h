@@ -94,6 +94,16 @@ struct App::Impl {
 
     // ------------------------------------------------------------ the game (game.cpp)
     uintptr_t gameProc = 0;          // the game started from HOME / PRACTICE / a replay
+    // the one-time graphics preparation (warmup.cpp): quick fights on this PC through every stage and fighter, so the
+    // game builds and keeps every shader before the player's first real match
+    uintptr_t warmProc = 0;
+    int warmStep = -1;               // the fight being run (-1: none)
+    double warmStepAt = 0;
+    std::string WarmupKey();
+    bool WarmupDone();
+    void WarmupTick();
+    void WarmupBanner();
+    void StopWarmup();
     std::string launchNote;
     bool BringBuild(std::string& note);   // the client's game build into the install before a start
     Env CommonEnv();

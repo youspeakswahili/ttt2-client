@@ -399,6 +399,7 @@ void App::Impl::Frame()
     if (now - lastProbe > 2.0) { lastProbe = now; Probe(); }
     SyncDeviceHold();
     TickMatch();
+    WarmupTick();
     TickAccept();
     if (keyListen && page != SETTINGS) StopKeyListen();
     PollKeyListen();
@@ -473,6 +474,7 @@ void App::Impl::Frame()
     ImGui::PushStyleColor(ImGuiCol_ChildBg, V(0));
     ImGui::BeginChild("main", { vp->Size.x - menuW, bodyH }, ImGuiChildFlags_AlwaysUseWindowPadding);
     UpdateBanner();
+    WarmupBanner();
     switch (page) {
     case HOME: PageHome(); break;
     case ONLINE: PageOnline(); break;
