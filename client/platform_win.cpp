@@ -13,7 +13,7 @@
 #include <mmdeviceapi.h>
 #include <mmsystem.h>
 #include <propsys.h>
-#include <dxgi.h>
+#include <dxgi1_4.h>
 #include <bcrypt.h>
 #include <algorithm>
 #include <SDL3/SDL.h>
@@ -733,6 +733,33 @@ int VideoMemoryMB()
     }
     f->Release();
     return cached;
+}
+
+int VideoMemoryFreeMB()
+{
+    // the video memory Windows gives this PC's programs now (the budget: the card's own memory less what other programs
+    // hold) - not cached: other programs come and go
+    int best = 0;
+    IDXGIFactory1* f = nullptr;
+    if (FAILED(CreateDXGIFactory1(__uuidof(IDXGIFactory1), reinterpret_cast<void**>(&f))) || !f) return 0;
+    IDXGIAdapter1* a = nullptr;
+    UINT64 biggest = 0;
+    for (UINT i = 0; f->EnumAdapters1(i, &a) != DXGI_ERROR_NOT_FOUND; ++i) {   // the biggest card that isn't software
+        DXGI_ADAPTER_DESC1 d{};
+        IDXGIAdapter3* a3 = nullptr;
+        if (SUCCEEDED(a->GetDesc1(&d)) && !(d.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && d.DedicatedVideoMemory > biggest &&
+            SUCCEEDED(a->QueryInterface(__uuidof(IDXGIAdapter3), reinterpret_cast<void**>(&a3))) && a3) {
+            DXGI_QUERY_VIDEO_MEMORY_INFO info{};
+            if (SUCCEEDED(a3->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info))) {
+                biggest = d.DedicatedVideoMemory;
+                best = int(info.Budget >> 20);
+            }
+            a3->Release();
+        }
+        a->Release();
+    }
+    f->Release();
+    return best;
 }
 
 } // namespace plat

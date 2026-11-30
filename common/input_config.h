@@ -122,21 +122,38 @@ inline DeviceMap GenericMap(int buttons, int hats)
     return m;
 }
 
+// The mapping's version: 2 since both the client and the controller layer open devices with the same SDL settings
+// (RawInput off - 0.5.14); maps saved before were made with other device numbering and are dropped once (input.ini.old)
+constexpr int kInputVersion = 2;
+
 struct InputConfig {
+    int version = 0;
     int socdLR = LR_NEUTRAL;
     int socdUD = UD_UP;
     int stick = STICK_ANALOG;
     int deadzone = 30;
     std::vector<DeviceMap> devices;
 
+    // SDL's GUID carries a checksum of the device's name in its bytes 2-3 (hex 4..7): the same stick can read with
+    // another one in another SDL build or name string, so a map is found by the rest of the GUID when not exactly
+    static std::string GuidKey(const std::string& g)
+    {
+        std::string k = g;
+        if (k.size() >= 8) k.replace(4, 4, "0000");
+        for (char& c : k) if (c >= 'A' && c <= 'F') c = char(c - 'A' + 'a');
+        return k;
+    }
     const DeviceMap* Find(const std::string& guid) const
     {
         for (auto& d : devices) if (d.guid == guid && !d.empty()) return &d;
+        const std::string key = GuidKey(guid);
+        for (auto& d : devices) if (GuidKey(d.guid) == key && !d.empty()) return &d;
         return nullptr;
     }
     DeviceMap& Get(const std::string& guid)
     {
         for (auto& d : devices) if (d.guid == guid) return d;
+        for (auto& d : devices) if (GuidKey(d.guid) == GuidKey(guid)) { d.guid = guid; return d; }
         devices.push_back({});
         devices.back().guid = guid;
         return devices.back();
@@ -173,7 +190,8 @@ inline void ParseConfig(const std::string& text, InputConfig& cfg)
         if (eq == std::string::npos) continue;
         const std::string key = Trim(line.substr(0, eq)), val = Trim(line.substr(eq + 1));
         if (general) {
-            if (key == "socd_lr") cfg.socdLR = val == "last" ? LR_LAST : val == "off" ? LR_OFF : LR_NEUTRAL;
+            if (key == "version") cfg.version = std::atoi(val.c_str());
+            else if (key == "socd_lr") cfg.socdLR = val == "last" ? LR_LAST : val == "off" ? LR_OFF : LR_NEUTRAL;
             else if (key == "socd_ud") cfg.socdUD = val == "neutral" ? UD_NEUTRAL : val == "last" ? UD_LAST : val == "off" ? UD_OFF : UD_UP;
             else if (key == "stick") cfg.stick = val == "dpad" ? STICK_DPAD : val == "off" ? STICK_OFF : STICK_ANALOG;
             else if (key == "deadzone") { const int d = std::atoi(val.c_str()); cfg.deadzone = d < 0 ? 0 : d > 90 ? 90 : d; }
@@ -197,6 +215,7 @@ inline void ParseConfig(const std::string& text, InputConfig& cfg)
 inline std::string WriteConfig(const InputConfig& cfg)
 {
     std::string t = "; TTT2 Client controller mapping (written by the client; see its Controls page)\n[general]\n";
+    t += "version = " + std::to_string(kInputVersion) + "\n";
     t += std::string("socd_lr = ") + (cfg.socdLR == LR_LAST ? "last" : cfg.socdLR == LR_OFF ? "off" : "neutral") + "\n";
     t += std::string("socd_ud = ") + (cfg.socdUD == UD_NEUTRAL ? "neutral" : cfg.socdUD == UD_LAST ? "last" : cfg.socdUD == UD_OFF ? "off" : "up") + "\n";
     t += std::string("stick = ") + (cfg.stick == STICK_DPAD ? "dpad" : cfg.stick == STICK_OFF ? "off" : "analog") + "\n";

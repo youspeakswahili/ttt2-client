@@ -45,7 +45,17 @@ void App::Impl::Load()
     fullscreen = client.GetInt("client", "fullscreen", 0) != 0;
     if (fullscreen) SDL_SetWindowFullscreen(window, true);
     dest = plat::LooksLikeInstall(installDir) ? installDir : (installDir.empty() ? plat::DefaultInstallDir() : installDir);
-    if (plat::ReadText(plat::JoinPath(plat::ClientDataDir(), "input.ini"), t)) ttt2::ParseConfig(t, input);
+    if (plat::ReadText(plat::JoinPath(plat::ClientDataDir(), "input.ini"), t)) {
+        ttt2::ParseConfig(t, input);
+        // button maps from before 0.5.14 were made with other device numbering (the client and the game's controller
+        // layer saw some sticks differently, so maps did nothing in the game): kept as input.ini.old, started afresh
+        if (input.version < ttt2::kInputVersion) {
+            plat::WriteText(plat::JoinPath(plat::ClientDataDir(), "input.ini.old"), t);
+            input.devices.clear();
+            input.version = ttt2::kInputVersion;
+            SaveInput();
+        }
+    }
     SaveClient();
     SaveGame();
     Probe();

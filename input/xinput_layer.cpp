@@ -236,6 +236,7 @@ DWORD WINAPI LayerThread(void*)
     t_layerThread = true;
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");   // as the client (main.cpp): the same GUIDs and button numbers
     SDL_SetHint(SDL_HINT_JOYSTICK_THREAD, "1");
     if (!SDL_Init(SDL_INIT_GAMEPAD)) {
         LoadSystemXInput();

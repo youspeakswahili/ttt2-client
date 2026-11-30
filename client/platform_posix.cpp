@@ -50,6 +50,7 @@ void PlayAlert() {}
 bool KeyHeld(int) { return false; }
 std::string KeyName(int) { return ""; }
 int VideoMemoryMB() { return 0; }
+int VideoMemoryFreeMB() { return 0; }
 // Previews: TTT2_FAKE_MICS / TTT2_FAKE_OUTS = "id:name;id:name", the first one is the default
 static std::vector<AudioDevice> FakeAudio(bool mic)
 {

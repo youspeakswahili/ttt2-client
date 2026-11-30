@@ -79,7 +79,7 @@ void App::Impl::PageSettings()
             if (m == 1)
                 KeyBindRow("key", "Push-to-talk key", "Hold it to talk while the game is in front. Click, then press any key or mouse button (Esc cancels).", 0x14);
             else
-                KeyBindRow("mute_key", "Mute key", "Press it in the game to mute or unmute your microphone (MIC MUTED shows in the corner). Click, then press a key.", 0);
+                KeyBindRow("mute_key", "Mute key", "Press it in the game to mute or unmute your microphone (MIC MUTED shows in the corner). Click, then press a key.", 0x77);
             Divider();
             RowLabel("Microphone", "The one you talk into.", kCtl);
             AudioCombo("##micdev", "mic_device", true, kCtl);

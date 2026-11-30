@@ -63,7 +63,7 @@ Env App::Impl::CommonEnv()
         // voice chat
         { "TTT2_VOICE", client.Get("voice", "mode", "ptt") },
         { "TTT2_VOICE_KEY", std::to_string(client.GetInt("voice", "key", 0x14)) },
-        { "TTT2_MUTE_KEY", std::to_string(client.GetInt("voice", "mute_key", 0)) },
+        { "TTT2_MUTE_KEY", std::to_string(client.GetInt("voice", "mute_key", 0x77)) },
         { "TTT2_VOICE_VOLUME", std::to_string(client.GetInt("voice", "volume", 100)) },
         { "TTT2_MIC_VOLUME", std::to_string(client.GetInt("voice", "mic", 100)) },
         { "TTT2_MIC_DEVICE", client.Get("voice", "mic_device", "") },
@@ -91,6 +91,13 @@ Env App::Impl::GraphicsEnv()
     // 4K's render targets outgrow a card with under ~14 GB (MEASURED 2026-11-28, RTX 3080 10 GB: 10.5 of 10.9 GB used,
     // the targets thrown away and remade 38 times in 7 minutes - a hitch each time): drawn at 1440p there instead
     if (scale == 3 && plat::VideoMemoryMB() > 0 && plat::VideoMemoryMB() < 14000) scale = 2;
+    // 1440p's render targets need ~4 GB of their own (MEASURED 2026-11-30, a friend's RTX 3080 with other programs holding
+    // half of it: a 4.3-5.5 GB budget, the targets at 3.8 GB thrown away 9 times in 90 s - the game at 30-45 steps a
+    // second, the opponent waiting): with under 6.5 GB free for the game it is drawn at 720p for that match
+    if (scale == 2) {
+        const int freeMb = plat::VideoMemoryFreeMB();
+        if (freeMb > 0 && freeMb < 6500) scale = 1;
+    }
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
     const int aniso = std::clamp(game.GetInt("Graphics", "Aniso", 4), -1, 5);
     const int mode = std::clamp(game.GetInt("Graphics", "Mode", 1), 0, 2);
@@ -155,7 +162,7 @@ void App::Impl::WriteLive()
 {
     const std::string t = "game_volume=" + std::to_string(client.GetInt("sound", "volume", 100)) +
                           "\nmode=" + client.Get("voice", "mode", "ptt") + "\nkey=" + std::to_string(client.GetInt("voice", "key", 0x14)) +
-                          "\nmute_key=" + std::to_string(client.GetInt("voice", "mute_key", 0)) +
+                          "\nmute_key=" + std::to_string(client.GetInt("voice", "mute_key", 0x77)) +
                           "\nvolume=" + std::to_string(client.GetInt("voice", "volume", 100)) +
                           "\nmic=" + std::to_string(client.GetInt("voice", "mic", 100)) + "\nend=1\n";
     plat::WriteText(plat::JoinPath(plat::ClientDataDir(), "live.ini"), t);

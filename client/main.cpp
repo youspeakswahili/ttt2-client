@@ -24,6 +24,10 @@ int main(int argc, char** argv)
         if (std::strcmp(argv[i], "--player2") == 0) plat::UseSecondPlayer();   // before anything reads the data folders
 
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "0");   // presses in the game must not move the client
+    // the same device settings as the game's controller layer (input/xinput_layer.cpp), so a stick has the same GUID
+    // and the same button numbers here as in the game - a map made here then works there
+    SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
+    SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
     SDL_SetHint(SDL_HINT_RENDER_DRIVER, "direct3d11,direct3d12,opengl,software");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD)) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "TTT2 Client", SDL_GetError(), nullptr);

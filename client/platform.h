@@ -67,6 +67,8 @@ bool KeyHeld(int vk);
 std::string KeyName(int vk);
 // The main graphics card's own memory in MB (0: unknown)
 int VideoMemoryMB();
+// The video memory the main card has for programs right now in MB (its budget: less what other programs hold; 0: unknown)
+int VideoMemoryFreeMB();
 
 // A short Windows notification sound (a match was found).
 void PlayAlert();
