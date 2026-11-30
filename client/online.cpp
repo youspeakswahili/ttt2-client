@@ -120,7 +120,7 @@ void Online::Rename(const std::string& name)
 }
 void Online::Queue(const std::string& mode, const std::string& side, int maxPing)
 {
-    Post([=] {
+    Post([=, this] {
         SendJson("{\"t\":\"queue\",\"mode\":" + json::Quote(mode) + ",\"side\":" + json::Quote(side) + ",\"maxPing\":" + std::to_string(maxPing) + "}");
     });
 }

@@ -60,6 +60,9 @@ void App::Impl::Load()
     SaveGame();
     Probe();
     CheckBuild();
+    // a new client (unzipped by hand, not through the updater) whose code the install was not built with: built now,
+    // in the background, not at the first PLAY - or at the first found match, which then could not start in time
+    if (buildOutdated && !gameRunning) UpdateBuild();
     Updater::CleanUpOldFiles();
     updater.Check();
     RefreshAudio();

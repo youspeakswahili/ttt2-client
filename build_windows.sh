@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds the Windows package with llvm-mingw: TTT2 Client.exe + xinput9_1_0.dll (static SDL3, no extra DLLs).
+# Builds the Windows package with llvm-mingw: TTT2 Client.exe (static SDL3, no extra DLLs). The controllers go to the
+# game through the client itself (client/padfeed.cpp); the old XInput layer (input/) is no longer built or shipped.
 set -e
 W=${W:-/home/claude/work}
 T=/opt/llvm-mingw/bin/x86_64-w64-mingw32
@@ -7,7 +8,6 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 I=$HERE/third_party/imgui
 OUT=$W/out
 mkdir -p "$OUT" "$W/obj"
-W=$W "$HERE/input/build.sh"
 $T-windres -I"$HERE/client" "$HERE/client/res/client.rc" -O coff -o "$W/obj/client_res.o"
 # C libraries: Monocypher (update signatures), miniz (update zips)
 for f in monocypher/monocypher monocypher/monocypher-ed25519 miniz/miniz miniz/miniz_tdef miniz/miniz_tinfl miniz/miniz_zip; do

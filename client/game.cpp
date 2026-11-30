@@ -341,6 +341,11 @@ void App::Impl::SaveQueuePrefs()
 // pick is made here, because both games have to be told the same characters.
 bool App::Impl::StartMatch(const MatchInfo& m)
 {
+    // the game being built (a new client's first minutes): this match is tried again every frame until it can start
+    const char* kWait = "The game is being updated for this client - the match starts as soon as it's done.";
+    if (builder.Running()) { matchNote = kWait; return false; }
+    CheckBuild();
+    if (buildOutdated) { UpdateBuild(); matchNote = kWait; return false; }
     matchStarted = m.id;
     if (gameProc) { plat::KillProcess(gameProc); gameProc = 0; }   // practice while searching: the match takes over
     if (!BringBuild(matchNote)) return false;
