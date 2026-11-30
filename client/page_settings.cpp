@@ -174,11 +174,6 @@ void App::Impl::PageSettings()
         static const char* asp[] = { "16:9 (bars)", "Stretch" };
         RowLabel("Aspect ratio", "16:9 keeps the original shape on any screen.", kCtl);
         seg("Graphics", "Stretch", 0, asp, 2);
-        Divider();
-        static const char* shc[] = { "In the background", "Before drawing" };
-        RowLabel("Shader compiling", "Each effect's shader is compiled the first time it's seen, then kept. In the background: no stutter, "
-                                     "an effect may be missing for a moment. Before drawing: short hitches early on.", kCtl);
-        seg("Graphics", "SyncShaders", 0, shc, 2);
         Gap(4);
         Small(col::faint, "The game runs at 60 fps, locked: the speed it was made for.");
         EndCard();
