@@ -8,7 +8,6 @@
 #include <cctype>
 #include <cmath>
 #include <cstdint>
-#include "imgui_internal.h"
 
 #include <cstdio>
 #include <cstring>

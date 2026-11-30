@@ -176,13 +176,14 @@ func (u *UDPServer) Serve() {
 			var to netip.AddrPort
 			if ok && now.Before(k.pair.expires) {
 				me := &k.pair.sides[k.slot]
-				// token bucket: 300 packets a second, bursts of 300
+				// token bucket: 600 packets a second, bursts of 600 (a match sends its keys, the game's own datagrams,
+				// voice and acks: 300 a second was close to what a relayed match sends at its busiest)
 				if me.last.IsZero() {
-					me.tokens = 300
+					me.tokens = 600
 				} else {
-					me.tokens += now.Sub(me.last).Seconds() * 300
-					if me.tokens > 300 {
-						me.tokens = 300
+					me.tokens += now.Sub(me.last).Seconds() * 600
+					if me.tokens > 600 {
+						me.tokens = 600
 					}
 				}
 				me.last = now

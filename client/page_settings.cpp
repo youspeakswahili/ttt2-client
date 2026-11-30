@@ -125,9 +125,9 @@ void App::Impl::PageSettings()
         seg("Graphics", "Fps", 0, fpsn, 5);
         Divider();
         static const char* rpn[] = { "Auto", "Fast", "Accurate" };
-        RowLabel("Renderer", "How the console's picture memory is done. Auto and Fast: a full picture for every target, with every "
-                 "shader compiled ahead - 1440p needs ~4 GB of free video memory, 4K ~14 GB. Accurate: one small buffer that fits any card, "
-                 "but its shaders are built as they are first met.", kCtl);
+        RowLabel("Renderer", "How the console's picture memory is done. Auto and Fast: a full picture for every target - 1440p needs "
+                 "~4 GB of free video memory, 4K ~14 GB. Accurate: one small buffer that fits any card. Either way a shader is built the first "
+                 "time it is met and kept on this PC, so later matches have it.", kCtl);
         seg("Graphics", "Path", 0, rpn, 3);
         Divider();
         static const char* aan[] = { "Off", "FXAA", "FXAA extreme" };

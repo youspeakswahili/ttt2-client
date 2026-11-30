@@ -234,10 +234,16 @@ func (s *Store) Flush() error {
 		return err
 	}
 	tmp := filepath.Join(s.dir, "players.json.tmp")
-	if err := os.WriteFile(tmp, data, 0o600); err != nil {
-		return err
+	err = os.WriteFile(tmp, data, 0o600)
+	if err == nil {
+		err = os.Rename(tmp, filepath.Join(s.dir, "players.json"))
 	}
-	return os.Rename(tmp, filepath.Join(s.dir, "players.json"))
+	if err != nil { // not saved: tried again on the next flush
+		s.mu.Lock()
+		s.dirty = true
+		s.mu.Unlock()
+	}
+	return err
 }
 
 const numChars = 59
@@ -258,7 +264,8 @@ func (f Fight) valid() bool {
 			}
 		}
 	}
-	return f.Winner == 0 || f.Winner == 1
+	// a draw has no winner (the game reports -1): it is a fight of the match all the same, and counts for nobody's rank
+	return f.Draw || f.Winner == 0 || f.Winner == 1
 }
 
 // RankChange is what a match did to one of a player's characters.

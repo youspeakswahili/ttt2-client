@@ -87,16 +87,19 @@ void App::Impl::ReplaysList(int max)
     if (now - listedAt > 3) {   // new fights land while the client runs
         listedAt = now;
         list.clear();
-        std::vector<std::string> recent;
+        std::vector<std::string> recent, favs;
         for (const std::string& f : plat::ListFilesRecursive(dir)) {
             if (f.size() < 4 || f.substr(f.size() - 4) != ".ttr") continue;
-            const bool fav = f.find("favourites") != std::string::npos;
-            if (!fav) recent.push_back(f);
-            list.push_back(ReadReplayInfo(f, fav));
+            (f.rfind(favDir, 0) == 0 ? favs : recent).push_back(f);
         }
+        // the newest 50 are kept (the names start with the date); the older ones go before the list is made
         std::sort(recent.begin(), recent.end());
-        if (recent.size() > 50)
+        if (recent.size() > 50) {
             for (size_t i = 0; i + 50 < recent.size(); ++i) plat::DeleteFileAt(recent[i]);
+            recent.erase(recent.begin(), recent.end() - 50);
+        }
+        for (const std::string& f : favs) list.push_back(ReadReplayInfo(f, true));
+        for (const std::string& f : recent) list.push_back(ReadReplayInfo(f, false));
         std::sort(list.begin(), list.end(), [](const ReplayInfo& a, const ReplayInfo& b) { return a.fav != b.fav ? a.fav : a.date > b.date; });
         if (list.size() > 60) list.resize(60);
     }

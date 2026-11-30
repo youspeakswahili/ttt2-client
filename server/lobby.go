@@ -584,7 +584,8 @@ func (l *Lobby) checkForfeit(m *Match, now time.Time) {
 		if !gone || m.reports[i] != "" {
 			continue
 		}
-		if m.reports[1-i] != "" && m.sessions[1-i] != nil {
+		if m.reports[1-i] != "" {
+			// the other reported (it may have closed its client since: its report still counts)
 			l.finish(m, m.reports[1-i], "forfeit")
 		} else if !m.left[1-i].IsZero() || now.Sub(m.left[i]) > forfeitAfter+abandonAfter {
 			// both gone, or the one who stayed never said who won: nobody is playing it any more
@@ -670,10 +671,15 @@ func agreedFights(m *Match, outcome string) ([]Fight, string) {
 		if m.reports[0] == "" {
 			stayed = 1
 		}
-		f := m.fights[stayed]
 		limit := int(time.Since(m.started).Seconds()) / fightSeconds
-		if len(f) > limit {
-			f = f[:limit]
+		var f []Fight
+		for _, x := range m.fights[stayed] {
+			if len(f) >= limit {
+				break
+			}
+			if x.valid() {
+				f = append(f, x)
+			}
 		}
 		return f, "the report of the one who stayed"
 	}

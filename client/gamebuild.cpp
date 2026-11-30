@@ -183,6 +183,35 @@ bool Build(const std::string& dest, const std::string& rexglue, const std::strin
                                         "-I" + Slash(plat::JoinPath(inc, "simde")), "-I" + Slash(plat::JoinPath(inc, "simde/simde")),
                                         "-isystem", plat::JoinPath(inc, "compat"), "-w", "-O3", "-DNDEBUG", "-std=gnu++23", "-msse4.1", "-g0" };
     const std::string pchH = plat::JoinPath(obj, "pch.hxx"), pch = plat::JoinPath(obj, "pch.pch");
+    // the parts already compiled are kept only while the headers and flags they were compiled with are the same: a
+    // client whose kit's headers changed (the SDK's layouts) recompiles them all - a part built against other headers
+    // links fine and then breaks at run time
+    {
+        std::vector<std::string> hs = plat::ListFilesRecursive(inc);
+        std::sort(hs.begin(), hs.end());
+        std::string all;
+        for (const auto& a : common) all += a + "\n";
+        for (const auto& h : hs) {
+            std::string t;
+            plat::ReadText(h, t);
+            all += h.substr(inc.size()) + "\n" + std::to_string(t.size()) + "\n" + t;
+        }
+        const std::string tmp = plat::JoinPath(work, "headers.fingerprint");
+        plat::WriteBinary(tmp, all);
+        const std::string hfp = plat::Sha256File(tmp);
+        plat::DeleteFileAt(tmp);
+        const std::string stampFile = plat::JoinPath(obj, "headers.stamp");
+        std::string was;
+        plat::ReadText(stampFile, was);
+        while (!was.empty() && (was.back() == '\n' || was.back() == '\r')) was.pop_back();
+        // (no stamp yet: parts an earlier client compiled, before stamps were kept - kept, as that client did)
+        if (!was.empty() && was != hfp) {
+            s.line("This client's headers differ from the last build's: every part is compiled again.");
+            for (const auto& f : plat::ListFilesRecursive(obj))
+                if (EndsWith(f, ".o") || EndsWith(f, ".part")) plat::DeleteFileAt(f);
+        }
+        if (was != hfp) plat::WriteText(stampFile, hfp + "\n");
+    }
     std::vector<std::string> sources;
     for (const auto& f : plat::ListFilesRecursive(gen))
         if (Base(f).rfind("ttt2_", 0) == 0 && EndsWith(f, ".cpp")) sources.push_back(f);

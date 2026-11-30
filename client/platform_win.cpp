@@ -16,6 +16,7 @@
 #include <dxgi1_4.h>
 #include <bcrypt.h>
 #include <algorithm>
+#include <mutex>
 #include <SDL3/SDL.h>
 #include <filesystem>
 #include "platform.h"
@@ -172,7 +173,7 @@ std::vector<std::string> ListFilesRecursive(const std::string& dir)
             if (n == L"." || n == L"..") continue;
             const std::string full = JoinPath(d, U(n));
             if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) {
-                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && todo.size() < 64) todo.push_back(full);
+                if (!(fd.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) && todo.size() < 8192) todo.push_back(full);
             } else {
                 out.push_back(full);
             }
@@ -402,6 +403,11 @@ int RunHiddenAndWait(const std::string& exe, const std::string& args, const std:
 }
 int RunCapture(const std::string& exe, const std::string& args, const std::string& dir, std::string& output, std::string& error)
 {
+    // the pipe's write end is inheritable only while this child starts: several compiles start at once, and a child
+    // that inherited another compile's write end would hold that compile's output open until it ended too (each
+    // compile then waited for the others)
+    static std::mutex startLock;
+    std::unique_lock startL(startLock);
     SECURITY_ATTRIBUTES sa{ sizeof sa, nullptr, TRUE };
     HANDLE rd = nullptr, wr = nullptr;
     if (!CreatePipe(&rd, &wr, &sa, 0)) { error = LastError(); return -1; }
@@ -417,8 +423,10 @@ int RunCapture(const std::string& exe, const std::string& args, const std::strin
     PROCESS_INFORMATION pi{};
     const BOOL ok = CreateProcessW(W(exe).c_str(), cmd.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS,
                                    nullptr, dir.empty() ? nullptr : W(dir).c_str(), &si, &pi);
+    const std::string startError = ok ? std::string() : LastError();
     CloseHandle(wr);
-    if (!ok) { error = LastError(); CloseHandle(rd); return -1; }
+    startL.unlock();
+    if (!ok) { error = startError; CloseHandle(rd); return -1; }
     CloseHandle(pi.hThread);
     char buf[4096];
     DWORD n = 0;

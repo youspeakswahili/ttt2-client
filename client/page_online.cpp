@@ -265,7 +265,7 @@ void App::Impl::PageOnline()
             if (matchProc) {
                 Text(F.bold, 15.f, col::text, "The game is starting.");
                 std::snprintf(t, sizeof t, "It goes straight into the fight - keep your hands off the controller until it loads. You play %s on the %s side, "
-                              "first to 2 rounds. The game closes by itself when the match is over, and the result comes from the game.",
+                              "first to 3 rounds. The game closes by itself when the match is over, and the result comes from the game.",
                               matchTeam.c_str(), v.match.side == "p1" ? "left" : "right");
                 Small(col::dim, t);
                 if (setScore.Games() > 0) {
