@@ -33,7 +33,7 @@ type tclient struct {
 	port int
 }
 
-const testClient = "0.5.25-alpha"
+const testClient = "0.5.26-alpha"
 
 func dial(t *testing.T, addr string) *tclient {
 	t.Helper()
@@ -579,7 +579,7 @@ func TestOnlyTheSameReleaseIsMatched(t *testing.T) {
 	a := register(t, addr, "OnThis")
 	b := dial(t, addr)
 	b.name = "OnNext"
-	b.send(map[string]any{"t": "register", "v": 1, "name": "OnNext", "client": "0.5.26-alpha"})
+	b.send(map[string]any{"t": "register", "v": 1, "name": "OnNext", "client": "0.5.27-alpha"})
 	b.next("registered")
 	a.send(map[string]any{"t": "queue", "mode": "casual", "side": "any"})
 	a.next("queued")

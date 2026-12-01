@@ -182,6 +182,13 @@ void App::Impl::PageSettings()
         RowLabel("Offline input delay", "The original game holds every press 2 extra frames offline. Removed: about 33 ms faster.", kCtl);
         seg("Game", "InputDelay", 0, l, 2);
         Divider();
+        // Online feel: how much of the distance to the opponent is input delay and how much is rollback (the game's
+        // DelayForPing). Of the two players' choices the higher delay is played, the same for both.
+        static const char* feel[] = { "Response", "Standard", "Smooth" };
+        RowLabel("Online feel", "Response: the least input delay, more rollback. Standard: one frame more delay, far fewer corrections. "
+                                "Smooth: two frames more. Both players get the same delay - the higher of your two choices.", kCtl);
+        seg("Game", "OnlineFeel", 1, feel, 3);
+        Divider();
         static const char* ov[] = { "On", "Off" };
         static const int ovv[] = { 1, 0 };
         RowLabel("Fight overlay", "Online: ping, input delay and rollback in the corner, both players' ratings under the health bars, MIC while you talk.", kCtl);

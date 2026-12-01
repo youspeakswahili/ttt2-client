@@ -26,7 +26,7 @@ const (
 	// The oldest client this server takes. Two games only stay in step when both run the same match code, so the
 	// number goes up with every release that changes what the games send each other (0.5.25: the fights of a match
 	// are numbered in the key packets) - and two players are only matched when their clients are the same version.
-	minClient    = "0.5.25"
+	minClient    = "0.5.26"
 	maxFights    = 20 // fights one match can report (a set and its rematches)
 	fightSeconds = 25 // a fight takes at least this long: a forfeit's report counts no more fights than the match had time for
 )

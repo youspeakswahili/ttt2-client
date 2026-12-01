@@ -387,7 +387,9 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     // The input delay is the game's to choose, from the ping (ttt2_direct.cpp, DelayForPing): none on a close
     // connection, a step more for about every 33 ms of round trip beyond 58, 6 at most - the rollback takes the first
     // two frames of the distance, the delay the rest, the same number for both players. (0.5.19 to 0.5.23 forced it
-    // to 0 here: at 140 ms every wrong guess was a rewind of 5 or 6 frames.)
+    // to 0 here: at 140 ms every wrong guess was a rewind of 5 or 6 frames.) The player's "Online feel" moves it a
+    // frame either way (Settings, Gameplay).
+    env.push_back({ "TTT2_RB_FEEL", std::to_string(std::clamp(game.GetInt("Game", "OnlineFeel", 1), 0, 2)) });
     plat::MakeDir(ReplaysDir());
     env.push_back({ "TTT2_REPLAY_DIR", ReplaysDir() });
     if (resultsFor != m.id) { plat::DeleteFileAt(ResultsFile()); resultsFor = m.id; }
