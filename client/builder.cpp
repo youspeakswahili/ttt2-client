@@ -218,6 +218,14 @@ void Builder::Run(BuildRequest r)
             if (k == "REX_GPU_XENOS_SHADER_STORAGE_PROGRESS_FILE") progressFile = v;
         if (!progressFile.empty()) plat::DeleteFileAt(progressFile);
         Say("Preparing the shaders: reading them from the game's files", 0.0f);
+        // how it went, also kept in the client's logs folder (shader_prep.txt): the time is the one number that says
+        // how long a new player waits
+        const auto outcome = [&](const std::string& line) {
+            Line(line);
+            const std::string dir = plat::JoinPath(plat::ClientDataDir(), "logs");
+            plat::MakeDir(dir);
+            plat::WriteText(plat::JoinPath(dir, "shader_prep.txt"), line + "\r\n");
+        };
         const auto began = std::chrono::steady_clock::now();
         const auto seconds = [&] { return int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - began).count()); };
         if (uintptr_t proc = plat::LaunchWithEnv(r.dest, plat::kGameExe, r.prepareEnv, perr)) {
@@ -242,18 +250,18 @@ void Builder::Run(BuildRequest r)
             }
             if (!done) {
                 plat::KillProcess(proc);
-                Line("Preparing the shaders stopped moving (" + std::to_string(made) + " of " + std::to_string(total) + " after " + std::to_string(seconds()) +
+                outcome("Preparing the shaders stopped moving (" + std::to_string(made) + " of " + std::to_string(total) + " after " + std::to_string(seconds()) +
                      " s) and was ended: the game finishes it at its first start.");
             } else if (total > 0 && made == total) {
                 Say("Preparing the shaders: " + std::to_string(total) + " of " + std::to_string(total), 1.0f);
-                Line("Shaders prepared: " + std::to_string(total) + " pipelines in " + std::to_string(seconds()) + " s.");
+                outcome("Shaders prepared: " + std::to_string(total) + " pipelines in " + std::to_string(seconds()) + " s.");
             } else {
-                Line("The shaders' preparation ended after " + std::to_string(seconds()) + " s without saying it was done (" + std::to_string(made) + " of " +
+                outcome("The shaders' preparation ended after " + std::to_string(seconds()) + " s without saying it was done (" + std::to_string(made) + " of " +
                      std::to_string(total) + "): the game finishes it at its first start.");
             }
             if (!progressFile.empty()) plat::DeleteFileAt(progressFile);
         } else {
-            Line("The shaders were not prepared (" + perr + "): the game does it at its first start.");
+            outcome("The shaders were not prepared (" + perr + "): the game does it at its first start.");
         }
     }
     {
