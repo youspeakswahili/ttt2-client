@@ -357,8 +357,9 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     const Online::View ov = online->Snapshot();
     Env env = CommonEnv();
     env.insert(env.end(), { { "TTT2_NET", "ttt2net" }, { "TTT2_MATCH", file }, { "TTT2_ROLLBACK", "1" }, { "TTT2_RESULT", ResultsFile() } });
-    // Rollback balance: Standard holds this PC's keys back up to 2 frames, Prioritize response up to 1 (the rest is guessed)
-    env.push_back({ "TTT2_RB_MAXDELAY", game.GetInt("Online", "Netcode", 0) == 1 ? "1" : "2" });
+    // no input delay online: every press plays on the frame it is made, the opponent's are guessed until they come
+    env.push_back({ "TTT2_RB_MINDELAY", "0" });
+    env.push_back({ "TTT2_RB_MAXDELAY", "0" });
     plat::MakeDir(ReplaysDir());
     env.push_back({ "TTT2_REPLAY_DIR", ReplaysDir() });
     if (resultsFor != m.id) { plat::DeleteFileAt(ResultsFile()); resultsFor = m.id; }

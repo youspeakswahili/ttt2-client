@@ -183,11 +183,6 @@ void App::Impl::PageSettings()
         RowLabel("Offline input delay", "The original game holds every press 2 extra frames offline. Removed: about 33 ms faster.", kCtl);
         seg("Game", "InputDelay", 0, l, 2);
         Divider();
-        static const char* n[] = { "Standard", "Prioritize response" };
-        if (game.GetInt("Online", "Netcode", 0) > 1) { game.SetInt("Online", "Netcode", 0); SaveGame(); }
-        RowLabel("Online netcode", "Standard: up to 2 frames of input delay, fewer corrections. Prioritize response: 1 frame less delay, a few more corrections.", kCtl);
-        seg("Online", "Netcode", 0, n, 2);
-        Divider();
         static const char* ov[] = { "On", "Off" };
         static const int ovv[] = { 1, 0 };
         RowLabel("Fight overlay", "Online: ping, input delay and rollback in the corner, both players' ratings under the health bars, MIC while you talk.", kCtl);
