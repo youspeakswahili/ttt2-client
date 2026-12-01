@@ -33,6 +33,8 @@ type tclient struct {
 	port int
 }
 
+const testClient = "0.5.25-alpha"
+
 func dial(t *testing.T, addr string) *tclient {
 	t.Helper()
 	conn, err := tls.Dial("tcp", addr, &tls.Config{InsecureSkipVerify: true})
@@ -118,7 +120,7 @@ func (c *tclient) expectNothing() {
 func register(t *testing.T, addr, name string) *tclient {
 	c := dial(t, addr)
 	c.name = name
-	c.send(map[string]any{"t": "register", "v": 1, "name": name, "client": "0.5.0-alpha"})
+	c.send(map[string]any{"t": "register", "v": 1, "name": name, "client": testClient})
 	m := c.next("registered")
 	c.tok, c.udpT = m["token"].(string), m["udpToken"].(string)
 	c.port = int(m["udpPort"].(float64))
@@ -176,13 +178,13 @@ func TestAccounts(t *testing.T) {
 
 	b := dial(t, addr)
 	b.name = "dup"
-	b.send(map[string]any{"t": "register", "name": "mumbai", "client": "0.5.0-alpha"})
+	b.send(map[string]any{"t": "register", "name": "mumbai", "client": testClient})
 	if m := b.next("error"); m["code"] != "name_taken" {
 		t.Fatalf("duplicate name: %v", m)
 	}
 	c := dial(t, addr)
 	c.name = "bad"
-	c.send(map[string]any{"t": "register", "name": "a b", "client": "0.5.0-alpha"})
+	c.send(map[string]any{"t": "register", "name": "a b", "client": testClient})
 	if m := c.next("error"); m["code"] != "bad_name" {
 		t.Fatalf("bad name: %v", m)
 	}
@@ -194,14 +196,14 @@ func TestAccounts(t *testing.T) {
 	}
 	e := dial(t, addr)
 	e.name = "again"
-	e.send(map[string]any{"t": "hello", "token": a.tok, "client": "0.5.0-alpha"})
+	e.send(map[string]any{"t": "hello", "token": a.tok, "client": testClient})
 	if m := e.next("welcome"); m["name"] != "Mumbai" || m["rating"].(float64) != 1500 {
 		t.Fatalf("login: %v", m)
 	}
 	a.next("error") // the first session is told it was replaced
 	f := dial(t, addr)
 	f.name = "nobody"
-	f.send(map[string]any{"t": "hello", "token": strings.Repeat("ab", 32), "client": "0.5.0-alpha"})
+	f.send(map[string]any{"t": "hello", "token": strings.Repeat("ab", 32), "client": testClient})
 	if m := f.next("error"); m["code"] != "bad_token" {
 		t.Fatalf("bad token: %v", m)
 	}
@@ -568,4 +570,32 @@ func TestMappedAddr(t *testing.T) {
 	if got := mappedAddr("203.0.113.7:51000", 0); got != "" {
 		t.Fatalf("no mapping: %q", got)
 	}
+}
+
+// Two players are only matched when their clients are the same release: different releases' games send each other
+// different things and would not stay in step.
+func TestOnlyTheSameReleaseIsMatched(t *testing.T) {
+	lobby, addr := newTestServer(t)
+	a := register(t, addr, "OnThis")
+	b := dial(t, addr)
+	b.name = "OnNext"
+	b.send(map[string]any{"t": "register", "v": 1, "name": "OnNext", "client": "0.5.26-alpha"})
+	b.next("registered")
+	a.send(map[string]any{"t": "queue", "mode": "casual", "side": "any"})
+	a.next("queued")
+	b.send(map[string]any{"t": "queue", "mode": "casual", "side": "any"})
+	b.next("queued")
+	for i := 0; i < 3; i++ {
+		lobby.Tick(time.Now().Add(time.Duration(i) * time.Minute))
+	}
+	a.expectNothing()
+	b.expectNothing()
+
+	c := register(t, addr, "OnThisToo")
+	c.send(map[string]any{"t": "queue", "mode": "casual", "side": "any"})
+	c.next("queued")
+	lobby.Tick(time.Now())
+	a.next("proposal")
+	c.next("proposal")
+	b.expectNothing()
 }

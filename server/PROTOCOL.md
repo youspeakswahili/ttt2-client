@@ -54,6 +54,10 @@ Names: 3 to 16 characters, `A-Z a-z 0-9 _ -`, unique ignoring case.
 {"t":"pong"}
 ```
 
+`outdated`: the client is older than the server takes (`minClient`, raised with every release that changes what the
+games send each other). Players are only matched with players on the same client version.
+
+
 ## Matching
 
 * Players queue for **ranked** or **casual** with a side: `p1`, `p2` or `any`.

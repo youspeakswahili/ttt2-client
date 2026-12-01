@@ -384,9 +384,10 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     const Online::View ov = online->Snapshot();
     Env env = CommonEnv();
     env.insert(env.end(), { { "TTT2_NET", "ttt2net" }, { "TTT2_MATCH", file }, { "TTT2_ROLLBACK", "1" }, { "TTT2_RESULT", ResultsFile() } });
-    // no input delay online: every press plays on the frame it is made, the opponent's are guessed until they come
-    env.push_back({ "TTT2_RB_MINDELAY", "0" });
-    env.push_back({ "TTT2_RB_MAXDELAY", "0" });
+    // The input delay is the game's to choose, from the ping (ttt2_direct.cpp, DelayForPing): none on a close
+    // connection, a step more for about every 33 ms of round trip beyond 58, 6 at most - the rollback takes the first
+    // two frames of the distance, the delay the rest, the same number for both players. (0.5.19 to 0.5.23 forced it
+    // to 0 here: at 140 ms every wrong guess was a rewind of 5 or 6 frames.)
     plat::MakeDir(ReplaysDir());
     env.push_back({ "TTT2_REPLAY_DIR", ReplaysDir() });
     if (resultsFor != m.id) { plat::DeleteFileAt(ResultsFile()); resultsFor = m.id; }

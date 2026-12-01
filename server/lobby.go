@@ -23,9 +23,12 @@ const (
 	matchMaxLength  = 90 * time.Minute
 	abandonAfter    = 3 * time.Minute // one player gone and the other never reported: the match is over this long after the forfeit time
 	relayTTL        = 3 * time.Hour
-	minClient       = "0.5.0" // the first alpha on the new game build: older clients run a different game and would desync
-	maxFights       = 20      // fights one match can report (a set and its rematches)
-	fightSeconds    = 25      // a fight takes at least this long: a forfeit's report counts no more fights than the match had time for
+	// The oldest client this server takes. Two games only stay in step when both run the same match code, so the
+	// number goes up with every release that changes what the games send each other (0.5.25: the fights of a match
+	// are numbered in the key packets) - and two players are only matched when their clients are the same version.
+	minClient    = "0.5.25"
+	maxFights    = 20 // fights one match can report (a set and its rematches)
+	fightSeconds = 25 // a fight takes at least this long: a forfeit's report counts no more fights than the match had time for
 )
 
 type Session struct {
@@ -33,7 +36,8 @@ type Session struct {
 	conn     *wsConn
 	player   *Player
 	udpToken string
-	mapped   int // the UDP port the player's router forwards to them (UPnP), 0 none
+	mapped   int    // the UDP port the player's router forwards to them (UPnP), 0 none
+	client   string // the client's version, as its hello said
 	send     chan []byte
 	closed   bool
 	queue    *QueueEntry
@@ -217,6 +221,7 @@ func (l *Lobby) Serve(c *wsConn, remote string) {
 		}
 	}
 	s.player = p
+	s.client = strings.TrimSpace(m.Client)
 	s.udpToken = randHex(16)
 	l.udp.AddPlayer(s.udpToken)
 	l.sessions[p.ID] = s
@@ -405,6 +410,9 @@ func (l *Lobby) Tick(now time.Time) {
 		bestDelta := 1 << 30
 		for _, b := range l.queue[i+1:] {
 			if taken[b] || b.mode != a.mode || !compatibleSides(a.side, b.side) {
+				continue
+			}
+			if a.s.client != b.s.client { // different releases: their games would not stay in step
 				continue
 			}
 			if _, bad := l.failed[keyOf(a.s.player.ID, b.s.player.ID)]; bad {
