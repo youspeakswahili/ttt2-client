@@ -203,7 +203,7 @@ void Builder::Run(BuildRequest r)
         if (!plat::CopyFileTo(f, to, err)) return fail("could not copy " + rel + " (" + err + "). Is the game still running?");
     }
     // the old controller layer (a DLL standing in for Windows' XInput) is gone: the client hands the controllers to the
-    // game itself now (padfeed.cpp); a copy left from an older client would read the pads a second time
+    // game itself now (its ttt2_pads.cpp); a copy left from an older client would read the pads a second time
     for (const char* old : { "xinput1_4.dll", "xinput9_1_0.dll" }) plat::DeleteFileAt(plat::JoinPath(r.dest, old));
     // 4. the game itself, built on this PC from the disc's code (gamebuild.cpp)
     {

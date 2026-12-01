@@ -8,7 +8,6 @@
 #include "imgui_impl_sdlrenderer3.h"
 #include "app.h"
 #include "platform.h"
-#include "padfeed.h"
 #include "sfx.h"
 #include <cstdlib>
 #include <cstring>
@@ -24,10 +23,10 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; ++i)
         if (std::strcmp(argv[i], "--player2") == 0) plat::UseSecondPlayer();   // before anything reads the data folders
 
-    // the controllers are read in the background too: the client hands them to the game (padfeed.cpp). The client's own
-    // menus take pad presses only while its window is in front (below)
+    // the client's menus take pad presses only while its window is in front (below); the game reads the controllers
+    // itself (its ttt2_pads.cpp), with the maps made on the CONTROLS page
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
-    // the same device settings as the game's controller layer (input/xinput_layer.cpp), so a stick has the same GUID
+    // the same device settings as the game (its ttt2_pads.cpp), so a stick has the same GUID
     // and the same button numbers here as in the game - a map made here then works there
     SDL_SetHint(SDL_HINT_JOYSTICK_RAWINPUT, "0");
     SDL_SetHint(SDL_HINT_JOYSTICK_ENHANCED_REPORTS, "1");
@@ -37,7 +36,6 @@ int main(int argc, char** argv)
         return 1;
     }
     SDL_AddGamepadMappingsFromIO(SDL_IOFromConstMem(kGameControllerDb, sizeof kGameControllerDb - 1), true);
-    if (!shotFile) padfeed::Start();
     float scale = shotFile ? 1.f : SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (scale <= 0) scale = 1;
     const int w = int(1280 * scale), h = int(800 * scale);
@@ -118,7 +116,6 @@ int main(int argc, char** argv)
         SDL_RenderPresent(renderer);
     }
 
-    padfeed::Stop();
     sfx::Shutdown();
     ImGui_ImplSDLRenderer3_Shutdown();
     ImGui_ImplSDL3_Shutdown();
