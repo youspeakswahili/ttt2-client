@@ -107,6 +107,7 @@ void App::Impl::UpdateBuild()
     BuildRequest r;
     r.dest = installDir;
     r.onlyLayer = true;
+    r.prepareEnv = PrepareEnv(installDir);
     builder.Start(r);
 }
 void App::Impl::Pick(std::string* target, bool folder, bool isoFilter)

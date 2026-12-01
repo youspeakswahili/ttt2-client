@@ -2,6 +2,7 @@
 #include "json.h"
 #include "net.h"
 #include "platform.h"
+#include "upnp.h"
 
 #include <algorithm>
 #include <cstring>
@@ -14,6 +15,19 @@ constexpr uint8_t kPing = 0x20, kPong = 0x21;
 constexpr uint8_t kInfo = 0x22;
 constexpr uint64_t kCheckMs = 3500;    // how long the connection check measures
 constexpr int kSamplesWanted = 8;
+// The client's own UDP port (and the game's, which takes it over for a match): a fixed one where it is free, so the
+// router's entry for it (upnp.h) and a port a player forwarded by hand stay right from one start to the next.
+constexpr int kUdpPort = 27621;
+
+std::unique_ptr<net::Udp> OpenUdp(std::string& err, int wanted)
+{
+    std::unique_ptr<net::Udp> u;
+    if (wanted) u = net::UdpOpen(err, wanted);
+    for (int p = kUdpPort; !u && p < kUdpPort + 4; ++p) u = net::UdpOpen(err, p);   // (a second client on this PC: the next)
+    if (!u) u = net::UdpOpen(err, 0);
+    if (u) upnp::Map(u->LocalPort());
+    return u;
+}
 
 bool HexTo(const std::string& h, uint8_t* out, size_t n)
 {
@@ -50,7 +64,8 @@ struct Online::Impl {
     uint64_t checkStart = 0, nextProbe = 0;
     uint8_t matchId[8] = {};
     uint8_t mySlot = 0;
-    std::string peerAddr, relayToken, serverUdp;
+    std::string peerAddr, peerAddr2, relayToken, serverUdp;   // peerAddr2: the opponent's router port (upnp.h), if any
+    int mappedTold = -1;         // the router port the server knows of (-1: this connection was not told yet)
     uint32_t seq = 0;
     std::map<uint32_t, std::pair<uint64_t, int>> sent;   // seq -> (time, path 0 direct / 1 relay)
     std::vector<int> directRtt, relayRtt;
@@ -221,8 +236,7 @@ void Online::ReclaimUdp()
         Impl& impl = *p_;
         if (impl.udp) return;
         std::string err;
-        impl.udp = net::UdpOpen(err, impl.handedPort);
-        if (!impl.udp) impl.udp = net::UdpOpen(err);
+        impl.udp = OpenUdp(err, impl.handedPort);
         impl.handedPort = 0;
         impl.nextReflect = 0;
     });
@@ -233,7 +247,7 @@ void Online::Run()
     Impl impl;
     p_ = &impl;
     std::string err;
-    impl.udp = net::UdpOpen(err);
+    impl.udp = OpenUdp(err, 0);
     uint64_t backoff = 2000;
     while (!stop_) {
         const uint64_t now = net::NowMs();
@@ -286,6 +300,7 @@ void Online::Run()
                 }
                 impl.ws.reset();
                 impl.checking = false;
+                impl.mappedTold = -1;
                 impl.nextConnect = now + backoff;
             } else if (now >= impl.nextPing) {
                 SendJson("{\"t\":\"ping\"}");
@@ -295,6 +310,13 @@ void Online::Run()
 
         // UDP: tell the server our public address every 2 s while signed in; the check's probes; answers
         if (impl.udp) {
+            // the router's port for ours, once it is there (or gone): the server hands it to an opponent as a second
+            // address to try. Only after the welcome (udpToken): a server from before this message drops the rest.
+            if (impl.ws && !impl.udpToken.empty()) {
+                const int mapped = upnp::Mapped(impl.udp->LocalPort());
+                if (mapped != impl.mappedTold && (mapped || impl.mappedTold > 0)) SendJson("{\"t\":\"mapped\",\"port\":" + std::to_string(mapped) + "}");
+                impl.mappedTold = mapped;
+            }
             if (impl.ws && !impl.udpToken.empty() && now >= impl.nextReflect) {
                 uint8_t pkt[17] = { kReflect };
                 if (HexTo(impl.udpToken, pkt + 1, 16)) impl.udp->SendTo(impl.serverUdp, pkt, sizeof pkt);
@@ -309,6 +331,7 @@ void Online::Run()
         }
     }
     if (impl.ws) impl.ws->Close();
+    upnp::Unmap();
     p_ = nullptr;
 }
 
@@ -394,6 +417,8 @@ void Online::Handle(const std::string& text)
         impl.nextProbe = 0;
         impl.mySlot = v.match.side == "p1" ? 0 : 1;
         impl.peerAddr = v.match.peerAddr;
+        impl.peerAddr2 = m["peer"]["addr2"].Str();
+        if (impl.peerAddr2 == impl.peerAddr) impl.peerAddr2.clear();
         impl.relayToken = v.match.relayToken;
         impl.sent.clear();
         impl.directRtt.clear();
@@ -456,6 +481,7 @@ void Online::RunCheck(uint64_t now)
             if (path == 0) {
                 if (impl.peerAddr.empty() || testNoDirect) continue;
                 impl.udp->SendTo(impl.peerAddr, probe, sizeof probe);
+                if (!impl.peerAddr2.empty()) impl.udp->SendTo(impl.peerAddr2, probe, sizeof probe);   // (the answer to either counts)
             } else {
                 uint8_t pkt[1 + 16 + sizeof probe] = { kRelay };
                 if (!HexTo(impl.relayToken, pkt + 1, 16)) continue;
@@ -477,6 +503,7 @@ void Online::RunCheck(uint64_t now)
             info[11] = uint8_t(region.size());
             std::memcpy(info.data() + 12, region.data(), region.size());
             if (!impl.peerAddr.empty() && !testNoDirect) impl.udp->SendTo(impl.peerAddr, info.data(), info.size());
+            if (!impl.peerAddr2.empty() && !testNoDirect) impl.udp->SendTo(impl.peerAddr2, info.data(), info.size());
             std::vector<uint8_t> pkt(17 + info.size());
             pkt[0] = kRelay;
             if (HexTo(impl.relayToken, pkt.data() + 1, 16)) {

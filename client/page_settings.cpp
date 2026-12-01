@@ -166,10 +166,9 @@ void App::Impl::PageSettings()
             SDL_free(ids);
         }
         Divider();
-        static const char* onoff[] = { "On", "Off" };
-        static const int onoffv[] = { 1, 0 };
-        RowLabel("Variable refresh (G-Sync / FreeSync)", "Lets a VRR screen follow the game.", kCtl);
-        seg("Graphics", "Tearing", 1, onoff, 2, onoffv);
+        static const char* sync[] = { "Smooth", "VSync", "Fastest" };
+        RowLabel("Display sync", "Smooth: the newest frame at every refresh, never queued - low lag, no tearing. VSync: frames wait in the screen's queue - the most lag. Fastest: every frame the moment it is drawn - for G-Sync / FreeSync screens; other screens show a tear line.", kCtl);
+        seg("Graphics", "Sync", 0, sync, 3);
         Divider();
         static const char* asp[] = { "16:9 (bars)", "Stretch" };
         RowLabel("Aspect ratio", "16:9 keeps the original shape on any screen.", kCtl);

@@ -59,7 +59,7 @@ void App::Impl::PageSetup()
     Gap(8);
     const bool ready = ((!iso.empty() && !tu.empty()) || Builder::Extracted(dest)) && !dest.empty() && !busy && !gameRunning;
     if (BigButton(busy ? "BUILDING..." : installed ? "BUILD AGAIN" : "BUILD THE GAME", { 300, 54 }, ready)) {
-        BuildRequest r{ iso, tu, dest, {}, false };
+        BuildRequest r{ iso, tu, dest, {}, false, PrepareEnv(dest) };
         SaveClient();
         builder.Start(r);
     }

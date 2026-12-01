@@ -41,10 +41,17 @@ cp "/home/claude/work/out/TTT2 Client.exe" "$PKG/"
 rm -rf "$PKG/game kit"; cp -r /home/claude/gamekit/kit "$PKG/game kit"
 SO="$WB/sdk/out/win-amd64"
 for f in "$PKG/game build"/*.dll "$PKG/game build/rexglue.exe"; do cp "$SO/$(basename "$f")" "$f"; done
-cp "$WB/ttt2/out/ttt2.exe" "$PKG/game build/"
+# the game itself is never in the package: it holds the disc's code, and every player's PC builds its own from the
+# kit (MEASURED 2026-12-01: 0.5.19 to 0.5.23 carried our own ttt2.exe in "game build" - unused by the client, but there)
+rm -f "$PKG/game build/ttt2.exe"
+# the list the game prepares its shaders from (tools/make_pipeline_list.py; no shader code in it)
+cp "$DEV/pipelines.lst" "$PKG/game build/pipelines.lst"
 cmp "$PKG/game kit/lib/libttt2own.a" /home/claude/gamekit/kit/lib/libttt2own.a
 rm -f "$OUTS/TTT2-Client-$V-alpha-unsigned.zip"
 (cd /tmp/pkg && zip -qr9 "$OUTS/TTT2-Client-$V-alpha-unsigned.zip" "TTT2 Client")
+if unzip -l "$OUTS/TTT2-Client-$V-alpha-unsigned.zip" | grep -qiE "ttt2\.exe|default\.xex|\.xsh|\.xpso|ttt2_funcs|ttt2_recomp"; then
+  echo "GAME FILES IN THE PACKAGE - not released"; rm -f "$OUTS/TTT2-Client-$V-alpha-unsigned.zip"; exit 1
+fi
 sed "s/0\.5\.16/$V/g" "$OUTS/SIGN_TTT2_0.5.16.bat" > "$OUTS/SIGN_TTT2_$V.bat"
 ls -la "$OUTS/TTT2-Client-$V-alpha-unsigned.zip" "$OUTS/SIGN_TTT2_$V.bat"
 echo "== done: $V"

@@ -25,6 +25,7 @@ Names: 3 to 16 characters, `A-Z a-z 0-9 _ -`, unique ignoring case.
 {"t":"register","v":1,"name":"Mumbai","client":"0.2.0"}
 {"t":"queue","mode":"ranked"|"casual","side":"p1"|"p2"|"any","maxPing":120}
 {"t":"cancel"}
+{"t":"mapped","port":27621}        the client's home router forwards this outside UDP port to it (UPnP); 0: no longer
 {"t":"check","match":"<id>","ok":true,"rtt":38,"direct":true}
 {"t":"result","match":"<id>","winner":"me"|"opponent"}
 {"t":"leave","match":"<id>"}
@@ -42,7 +43,7 @@ Names: 3 to 16 characters, `A-Z a-z 0-9 _ -`, unique ignoring case.
 {"t":"stats","online":12,"queued":3,"playing":4}
 {"t":"proposal","match":"<id>","mode":"ranked","side":"p1"|"p2",
  "opponent":{"name":"X","rating":1620},
- "peer":{"addr":"203.0.113.5:51234"},
+ "peer":{"addr":"203.0.113.5:51234","addr2":"203.0.113.5:27621"},   (addr2: the peer's router port, "" without one)
  "relay":{"port":27620,"token":"<hex>"},
  "checkSeconds":8}
 {"t":"go","match":"<id>","side":"p1"|"p2","direct":true,"seed":123456789}

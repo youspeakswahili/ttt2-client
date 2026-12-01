@@ -3,6 +3,7 @@
 // and keys. What each variable does in the game: ttt2-dev, game/src (ttt2_hud.cpp, ttt2_voice.cpp, ttt2_direct.cpp...).
 #include "app_impl.h"
 #include "gamebuild.h"
+#include "upnp.h"
 
 #include <chrono>
 #include <cstdio>
@@ -77,6 +78,10 @@ Env App::Impl::CommonEnv()
         // where the game's files are
         { "REX_TITLE_GAME_ROOT", plat::JoinPath(installDir, "game") },
         { "REX_TITLE_UPDATE_ROOT", plat::JoinPath(installDir, "update") },
+        // the shaders prepared ahead (the game's ttt2_shaders.cpp): the list that ships with the game build. A start
+        // that finds its storage without this list (a new list from an update, a storage that was deleted) brings it
+        // up to it first, from the disc's files (2 s)
+        { "TTT2_SHADER_LIST", plat::JoinPath(installDir, "pipelines.lst") },
     };
     const Env g = GraphicsEnv();
     env.insert(env.end(), g.begin(), g.end());
@@ -94,8 +99,8 @@ Env App::Impl::GraphicsEnv()
     // "rov": the EDRAM as one buffer the shaders write in order (rasterizer ordered views): 40 MB at 1440p, 90 MB at 4K,
     // whatever the card has free. Auto: rov from 1440p up, rtv at 720p ([Graphics] Path 1 rtv, 2 rov)
     const int path = std::clamp(game.GetInt("Graphics", "Path", 0), 0, 2);
-    // Auto: rtv - its shaders and pipelines ship compiled ahead (cache); rov met every pipeline new in the first
-    // fights (MEASURED 2026-11-30: 2 s stalls in the first 20 s of a match, 35 steps a second)
+    // Auto: rtv - rov met every pipeline new in the first fights (MEASURED 2026-11-30: 2 s stalls in the first 20 s
+    // of a match, 35 steps a second); since 0.5.24 both have their pipelines prepared at install (pipelines.lst)
     const bool rov = path == 2;
     // (the resolution is always the one chosen: never lowered behind the player's back)
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
@@ -114,9 +119,28 @@ Env App::Impl::GraphicsEnv()
              // (no VSync switch: it is the game's own 60 Hz clock - off, the game ran as fast as the PC could; the game
              // build locks it on)
              { "REX_GPU_XENOS_PRESENT_LETTERBOX", game.GetInt("Graphics", "Stretch", 0) ? "false" : "true" },
-             { "REX_GPU_D3D12_ALLOW_TEARING", game.GetInt("Graphics", "Tearing", 1) ? "true" : "false" },
+             // Display sync: 0 smooth (the newest frame at each refresh, no queue), 1 vsync (queued), 2 fastest (at once:
+             // tearing, or a VRR screen following the game)
+             { "REX_GPU_PRESENT_VSYNC", std::clamp(game.GetInt("Graphics", "Sync", 0), 0, 2) == 1 ? "true" : "false" },
+             { "REX_GPU_D3D12_ALLOW_TEARING", std::clamp(game.GetInt("Graphics", "Sync", 0), 0, 2) == 2 ? "true" : "false" },
              { "REX_GPU_DRIVER", "d3d12" },   // (Vulkan: a match's game stopped in the menus - 2026-11-28, the opponent's log)
              { "REX_GPU_XENOS_ASYNC_SHADER_COMPILATION", "true" } };
+}
+
+// The run that prepares the shaders after a build: the game with the player's graphics settings (the shaders are
+// made for the chosen resolution and renderer path), in a window, silent, ending by itself once the graphics driver
+// has compiled every pipeline of the list (the game build's gpu.xenos.exit_after_shader_storage).
+Env App::Impl::PrepareEnv(const std::string& dir)
+{
+    Env env = GraphicsEnv();
+    env.insert(env.end(), { { "REX_TITLE_GAME_ROOT", plat::JoinPath(dir, "game") },
+                            { "REX_TITLE_UPDATE_ROOT", plat::JoinPath(dir, "update") },
+                            { "TTT2_SHADER_LIST", plat::JoinPath(dir, "pipelines.lst") },
+                            { "REX_GPU_XENOS_EXIT_AFTER_SHADER_STORAGE", "true" },
+                            { "REX_APU_MUTE", "true" },
+                            { "REX_UI_FULLSCREEN", "false" },
+                            { "REX_UI_FULLSCREEN_EXCLUSIVE", "false" } });
+    return env;
 }
 
 bool App::Impl::Launch(Env env, uintptr_t& proc, std::string& note)
@@ -462,7 +486,8 @@ void App::Impl::SaveMatchLog()
     }
     static const std::string kHead = "\r\n==================== MATCH ";
     const std::string part = kHead + logStamp + " ====================\r\n---- results ----\r\n" +
-                             (games.empty() ? std::string("(none)\r\n") : games) + "\r\n---- the game's log ----\r\n" + log;
+                             (games.empty() ? std::string("(none)\r\n") : games) + "\r\n---- the router's port (direct connections) ----\r\n" +
+                             upnp::Note() + "\r\n---- the game's log ----\r\n" + log;
     plat::MakeDir(TestLogsDir());
     const std::string all = plat::JoinPath(TestLogsDir(), "matches.txt");
     std::string before;

@@ -554,3 +554,18 @@ func TestRankedFightsMoveTheGamesRanks(t *testing.T) {
 		t.Fatalf("differing fights moved ranks: %v", ra)
 	}
 }
+
+func TestMappedAddr(t *testing.T) {
+	if got := mappedAddr("203.0.113.7:51000", 27621); got != "203.0.113.7:27621" {
+		t.Fatalf("mapped address: %q", got)
+	}
+	if got := mappedAddr("203.0.113.7:27621", 27621); got != "" {
+		t.Fatalf("the same port is no second address: %q", got)
+	}
+	if got := mappedAddr("", 27621); got != "" {
+		t.Fatalf("no address, no second address: %q", got)
+	}
+	if got := mappedAddr("203.0.113.7:51000", 0); got != "" {
+		t.Fatalf("no mapping: %q", got)
+	}
+}

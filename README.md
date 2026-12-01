@@ -11,8 +11,11 @@ A client for Tekken Tag Tournament 2 on PC:
 - **Play**: launch the game, ready check.
 
 - **Online**: an account on the TTT2 server (no email or password), ranked and casual queues with a guaranteed
-  side (1P / 2P / either) and a ping limit, a connection check between the two PCs (hole punching, relay
-  fallback), ratings and a leaderboard.
+  side (1P / 2P / either) and a ping limit, a connection check between the two PCs (hole punching, a port the
+  client asks the home router for over UPnP, relay fallback), ratings and a leaderboard.
+- **Shaders prepared at install**: Setup ends by letting the graphics driver compile the pipelines the game is known
+  to draw with (`pipelines.lst`: shader hashes and render state only - the shaders' code is read from your own disc
+  files), so they are not first compiled in a fight.
 
 Coming next: the game starting straight into a found match (and practice while you wait), over our own
 connection instead of Steam.

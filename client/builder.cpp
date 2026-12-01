@@ -4,7 +4,9 @@
 #include "platform.h"
 #include "xdvdfs.h"
 #include "../common/input_config.h"
+#include <chrono>
 #include <cstdio>
+#include <thread>
 
 namespace {
 std::string JsonString(const std::string& json, size_t from, const char* key, size_t* at = nullptr)
@@ -189,15 +191,6 @@ void Builder::Run(BuildRequest r)
         const std::string rel = f.substr(engine.size() + 1);
         if (rel == plat::kGameExe) continue;   // (an old client's own build: never copied; the game is built below)
         const std::string to = plat::JoinPath(r.dest, rel);
-        // the shaders compiled ahead (cache\shaders\shareable: the game's descriptions of every shader and pipeline
-        // seen in our matches - the game builds them all as it starts, so none is first met in a fight): given to a
-        // player whose own are fewer, never over a fuller set of their own
-        if (rel.rfind("cache", 0) == 0) {
-            std::error_code ec1, ec2;
-            const auto mine = std::filesystem::file_size(std::filesystem::u8path(to), ec1);
-            const auto ours = std::filesystem::file_size(std::filesystem::u8path(f), ec2);
-            if (!ec1 && !ec2 && mine >= ours) continue;
-        }
         const size_t slash = to.find_last_of("\\/");
         if (slash != std::string::npos) plat::MakeDir(to.substr(0, slash));
         if (!plat::CopyFileTo(f, to, err)) return fail("could not copy " + rel + " (" + err + "). Is the game still running?");
@@ -212,6 +205,29 @@ void Builder::Run(BuildRequest r)
         if (!gamebuild::Build(r.dest, rexglue, logFile, 0.86f, 0.99f, steps, berr)) return fail(berr + ".");
     }
     if (!plat::LooksLikeInstall(r.dest)) return fail("the game is not complete in " + r.dest + ".");
+    // 5. the shaders prepared ahead. The game is started once with the list that ships beside it (pipelines.lst: which
+    // shaders the game draws with together and how - no shader code): it takes the shaders' code from the disc's own
+    // files, lets the graphics driver compile every pipeline of the list (kept in the driver's cache on disk) and
+    // closes by itself before it draws anything. Later starts find them compiled. Not a reason to fail: a game that
+    // was not prepared does the same work at its first start.
+    if (!r.prepareEnv.empty() && plat::FileExists(plat::JoinPath(r.dest, "pipelines.lst"))) {
+        Say("Preparing the shaders: the game's window opens and closes by itself (a few minutes the first time)", 0.99f);
+        std::string perr;
+        const auto began = std::chrono::steady_clock::now();
+        const auto seconds = [&] { return int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - began).count()); };
+        if (uintptr_t proc = plat::LaunchWithEnv(r.dest, plat::kGameExe, r.prepareEnv, perr)) {
+            bool done = false;
+            while (!(done = plat::ProcessDone(proc)) && seconds() < 900) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            if (done) {
+                Line("The shaders' preparation ran " + std::to_string(seconds()) + " s.");
+            } else {
+                plat::KillProcess(proc);
+                Line("Preparing the shaders took over 15 minutes and was stopped: the game finishes it at its first start.");
+            }
+        } else {
+            Line("The shaders were not prepared (" + perr + "): the game does it at its first start.");
+        }
+    }
     {
         std::lock_guard l(m_);
         tag_ = kBuildTag;

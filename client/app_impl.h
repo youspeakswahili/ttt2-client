@@ -99,6 +99,7 @@ struct App::Impl {
     Env CommonEnv();
     Env GraphicsEnv();
     bool Launch(Env env, uintptr_t& proc, std::string& note);
+    Env PrepareEnv(const std::string& dir);   // the run that prepares the shaders after a build (builder.cpp)
     void LaunchGame();
     void StartPractice();
     void StartReplay(const std::string& file);

@@ -2,6 +2,7 @@
 // connection (direct, then relay only), get the match, report a result, and see their ratings change.
 #include "../client/online.h"
 #include "../client/platform.h"
+#include "../client/version.h"
 #include <cassert>
 #include <chrono>
 #include <cstdio>
@@ -40,7 +41,7 @@ int main(int argc, char** argv)
     mkdir((base + "/a").c_str(), 0700);
     mkdir((base + "/b").c_str(), 0700);
     Online a(cfg, base + "/a"), b(cfg, base + "/b");
-    a.clientVersion = b.clientVersion = "0.2.0";
+    a.clientVersion = b.clientVersion = TTT2_CLIENT_VERSION;
     a.testNoDirect = b.testNoDirect = relayOnly;
     a.Start();
     b.Start();
@@ -103,7 +104,7 @@ int main(int argc, char** argv)
         a.Rename(other);
         for (int i = 0; i < 100 && a.Snapshot().error.empty(); ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
         assert(!a.Snapshot().error.empty());
-        a.Rename("Renamed_" + std::to_string(std::rand() % 1000));
+        a.Rename(std::string("Renamed_") + (relayOnly ? "r" : "d") + std::to_string(std::rand() % 1000));
         for (int i = 0; i < 100 && a.Snapshot().name.rfind("Renamed_", 0) != 0; ++i) std::this_thread::sleep_for(std::chrono::milliseconds(20));
         assert(a.Snapshot().name.rfind("Renamed_", 0) == 0);
         std::printf("renamed to %s\n", a.Snapshot().name.c_str());
@@ -120,7 +121,7 @@ int main(int argc, char** argv)
     // signing in again uses the saved account
     a.Stop();
     Online again(cfg, base + "/a");
-    again.clientVersion = "0.2.0";
+    again.clientVersion = TTT2_CLIENT_VERSION;
     again.Start();
     assert(WaitFor(again, Online::LOBBY, 5000, "again"));
     assert(again.Snapshot().rating == 1520);

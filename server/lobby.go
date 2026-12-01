@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"log"
 	"math/rand/v2"
+	"net/netip"
 	"sort"
 	"strconv"
 	"strings"
@@ -32,6 +33,7 @@ type Session struct {
 	conn     *wsConn
 	player   *Player
 	udpToken string
+	mapped   int // the UDP port the player's router forwards to them (UPnP), 0 none
 	send     chan []byte
 	closed   bool
 	queue    *QueueEntry
@@ -153,6 +155,7 @@ type inMsg struct {
 	OK      bool    `json:"ok"`
 	RTT     int     `json:"rtt"`
 	Direct  bool    `json:"direct"`
+	Port    int     `json:"port"`
 	Winner  string  `json:"winner"`
 	Fights  []Fight `json:"fights"`
 }
@@ -271,6 +274,16 @@ func (l *Lobby) handle(s *Session, m *inMsg) {
 		s.Send(map[string]any{"t": "queued", "mode": m.Mode, "side": m.Side})
 	case "cancel":
 		l.unqueue(s)
+	case "mapped":
+		// the client's router agreed to forward this UDP port to it: a second address the opponent can try
+		port := 0
+		if m.Port >= 1024 && m.Port <= 65535 {
+			port = m.Port
+		}
+		if port != s.mapped {
+			log.Printf("%s: router port %d (UPnP)", s.player.Name, port)
+		}
+		s.mapped = port
 	case "check":
 		l.onCheck(s, m)
 	case "result":
@@ -461,7 +474,7 @@ func (l *Lobby) propose(a, b *QueueEntry, now time.Time) {
 		s.Send(map[string]any{
 			"t": "proposal", "match": m.id, "mode": m.mode, "side": []string{"p1", "p2"}[i],
 			"opponent":     map[string]any{"name": op.Name, "rating": op.Rating},
-			"peer":         map[string]any{"addr": l.udp.PlayerAddr(other.udpToken)},
+			"peer":         map[string]any{"addr": l.udp.PlayerAddr(other.udpToken), "addr2": mappedAddr(l.udp.PlayerAddr(other.udpToken), other.mapped)},
 			"relay":        map[string]any{"port": l.udp.Port(), "token": m.relay[i]},
 			"checkSeconds": checkSeconds,
 		})
@@ -684,4 +697,17 @@ func agreedFights(m *Match, outcome string) ([]Fight, string) {
 		return f, "the report of the one who stayed"
 	}
 	return nil, outcome
+}
+
+// mappedAddr is the player's public IP with the port their router forwards to them ("" when there is none, or it is
+// the address already known).
+func mappedAddr(addr string, port int) string {
+	if addr == "" || port == 0 {
+		return ""
+	}
+	ap, err := netip.ParseAddrPort(addr)
+	if err != nil || int(ap.Port()) == port {
+		return ""
+	}
+	return netip.AddrPortFrom(ap.Addr(), uint16(port)).String()
 }

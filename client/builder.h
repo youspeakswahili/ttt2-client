@@ -6,11 +6,14 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 struct BuildRequest {
     std::string iso, tu, dest, dlc;
     bool onlyLayer = false;   // just (re)copy the game build into dest
+    // the game's settings for the run that prepares the shaders once the game is built (empty: none)
+    std::vector<std::pair<std::string, std::string>> prepareEnv;
 };
 
 class Builder {

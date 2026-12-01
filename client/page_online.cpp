@@ -1,5 +1,6 @@
 // TTT2 Client - ONLINE: your account, your team, the queue, a found match and its result, the leaderboard.
 #include "app_impl.h"
+#include "upnp.h"
 #include <cctype>
 #include <cstdlib>
 #include <cmath>
@@ -334,6 +335,9 @@ void App::Impl::PageOnline()
     BeginCard("help", 0, "Something wrong?");
     Small(col::dim, "Your last 5 matches, with the game's own log of each, are kept in one file: send matches.txt (attach the file - "
                     "pasted, it gets cut short). Every start of the game also writes ttt2_NNN.log in the game's logs folder.");
+    Gap(6);
+    // a direct match needs each PC reachable from the other: the client asks the home router for a port (upnp.h)
+    Small(col::dim, ("Direct connections - the router's port: " + upnp::Note() + ".").c_str());
     Gap(6);
     if (Button("Open matches.txt's folder", { 220, 32 })) { plat::MakeDir(TestLogsDir()); plat::OpenFolder(TestLogsDir()); }
     ImGui::SameLine(0, 10);
