@@ -15,6 +15,8 @@ OUTS=/mnt/attach/outputs
 echo "== 1. sources -> build tree"
 rm -rf "$WB/ttt2/src" && cp -a "$DEV/src" "$WB/ttt2/src"
 diff -rq "$DEV/src" "$WB/ttt2/src"
+# the game's own version in its log ("TTT2 game build ..."): this release's
+sed -i "s/set(TTT2_GAME_VERSION \"[^\"]*\")/set(TTT2_GAME_VERSION \"$V-alpha\")/" "$DEV/CMakeLists.txt" "$WB/ttt2/CMakeLists.txt"
 
 echo "== 2. SDK patch kept in the repo"
 git -C "$WB/sdk" diff HEAD > "$DEV/sdk/rexglue-sdk.patch"
