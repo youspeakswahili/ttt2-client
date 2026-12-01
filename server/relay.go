@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/hex"
+	"log"
 	"net"
 	"net/netip"
 	"sync"
@@ -24,6 +25,9 @@ type relaySide struct {
 	seen   time.Time
 	tokens float64 // rate limit bucket (packets)
 	last   time.Time
+	// (diagnostics) packets passed on and dropped by the rate limit, and the busiest second's count
+	passed, dropped, peak, thisSec uint64
+	sec                            int64
 }
 
 type relayPair struct {
@@ -124,10 +128,18 @@ func (u *UDPServer) NewRelay(ttl time.Duration) (string, string) {
 	return t0, t1
 }
 
-func (u *UDPServer) CloseRelay(t0, t1 string) {
+// CloseRelay ends a match's relay; what went through it is logged (name: the match, for the log)
+func (u *UDPServer) CloseRelay(t0, t1 string, name ...string) {
 	k0, ok0 := parseToken(t0)
 	k1, ok1 := parseToken(t1)
 	u.mu.Lock()
+	if k, ok := u.relays[k0]; ok0 && ok && len(name) > 0 {
+		a, b := &k.pair.sides[0], &k.pair.sides[1]
+		if a.passed+b.passed+a.dropped+b.dropped > 0 {
+			log.Printf("relay %s: 1P sent %d (busiest second %d, dropped %d), 2P sent %d (busiest second %d, dropped %d)",
+				name[0], a.passed, a.peak, a.dropped, b.passed, b.peak, b.dropped)
+		}
+	}
 	if ok0 {
 		delete(u.relays, k0)
 	}
@@ -187,8 +199,22 @@ func (u *UDPServer) Serve() {
 					}
 				}
 				me.last = now
+				if sec := now.Unix(); sec != me.sec {
+					me.sec, me.thisSec = sec, 0
+				}
+				me.thisSec++
+				if me.thisSec > me.peak {
+					me.peak = me.thisSec
+				}
+				if me.tokens < 1 {
+					me.dropped++
+					if me.dropped == 1 || me.dropped%1000 == 0 {
+						log.Printf("relay: a side over %d packets a second - %d dropped so far", 600, me.dropped)
+					}
+				}
 				if me.tokens >= 1 {
 					me.tokens--
+					me.passed++
 					me.addr, me.seen = from, now
 					to = k.pair.sides[1-k.slot].addr
 				}

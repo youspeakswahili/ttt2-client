@@ -504,7 +504,7 @@ func (l *Lobby) onCheck(s *Session, msg *inMsg) {
 func (l *Lobby) cancel(m *Match, reason string, drop int) {
 	m.state = "done"
 	delete(l.matches, m.id)
-	l.udp.CloseRelay(m.relay[0], m.relay[1])
+	l.udp.CloseRelay(m.relay[0], m.relay[1], m.id)
 	// the pair is kept apart for a while only when their connection let them down; a decline, a missed accept or a
 	// cancel is no reason the two can't be matched again straight away (with two people online that was a long wait)
 	if reason == "check_failed" || reason == "too_far" {
@@ -599,7 +599,7 @@ func (l *Lobby) checkForfeit(m *Match, now time.Time) {
 func (l *Lobby) finish(m *Match, winnerID, outcome string) {
 	m.state = "done"
 	delete(l.matches, m.id)
-	l.udp.CloseRelay(m.relay[0], m.relay[1])
+	l.udp.CloseRelay(m.relay[0], m.relay[1], m.id)
 	rec := MatchRecord{ID: m.id, Mode: m.mode, P1: m.players[0].ID, P2: m.players[1].ID, Winner: winnerID, Outcome: outcome,
 		Started: m.started, Ended: time.Now().UTC(), RTT: m.rtt, Direct: m.direct}
 	changes := [2]int{}
