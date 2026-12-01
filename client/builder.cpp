@@ -4,6 +4,7 @@
 #include "platform.h"
 #include "xdvdfs.h"
 #include "../common/input_config.h"
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <thread>
@@ -205,25 +206,52 @@ void Builder::Run(BuildRequest r)
         if (!gamebuild::Build(r.dest, rexglue, logFile, 0.86f, 0.99f, steps, berr)) return fail(berr + ".");
     }
     if (!plat::LooksLikeInstall(r.dest)) return fail("the game is not complete in " + r.dest + ".");
-    // 5. the shaders prepared ahead. The game is started once with the list that ships beside it (pipelines.lst: which
-    // shaders the game draws with together and how - no shader code): it takes the shaders' code from the disc's own
-    // files, lets the graphics driver compile every pipeline of the list (kept in the driver's cache on disk) and
-    // closes by itself before it draws anything. Later starts find them compiled. Not a reason to fail: a game that
-    // was not prepared does the same work at its first start.
+    // 5. the shaders prepared ahead. The game is started once, hidden and silent, with the list that ships beside it
+    // (pipelines.lst: which shaders the game draws with together and how - no shader code): it takes the shaders'
+    // code from the disc's own files, lets the graphics driver compile every pipeline of the list (kept in the
+    // driver's cache on disk) and ends by itself before it draws anything; it says how far it is in a small file, shown
+    // here as the bar. Later starts find everything compiled. Not a reason to fail: a game that was not prepared does
+    // the same work at its first start.
     if (!r.prepareEnv.empty() && plat::FileExists(plat::JoinPath(r.dest, "pipelines.lst"))) {
-        Say("Preparing the shaders: the game's window opens and closes by itself (a few minutes the first time)", 0.99f);
-        std::string perr;
+        std::string progressFile, perr;
+        for (const auto& [k, v] : r.prepareEnv)
+            if (k == "REX_GPU_XENOS_SHADER_STORAGE_PROGRESS_FILE") progressFile = v;
+        if (!progressFile.empty()) plat::DeleteFileAt(progressFile);
+        Say("Preparing the shaders: reading them from the game's files", 0.0f);
         const auto began = std::chrono::steady_clock::now();
         const auto seconds = [&] { return int(std::chrono::duration_cast<std::chrono::seconds>(std::chrono::steady_clock::now() - began).count()); };
         if (uintptr_t proc = plat::LaunchWithEnv(r.dest, plat::kGameExe, r.prepareEnv, perr)) {
+            long long made = 0, total = 0;
+            int lastChange = 0;
             bool done = false;
-            while (!(done = plat::ProcessDone(proc)) && seconds() < 900) std::this_thread::sleep_for(std::chrono::milliseconds(250));
-            if (done) {
-                Line("The shaders' preparation ran " + std::to_string(seconds()) + " s.");
-            } else {
-                plat::KillProcess(proc);
-                Line("Preparing the shaders took over 15 minutes and was stopped: the game finishes it at its first start.");
+            // (stopped when nothing moved for 5 minutes, or after 40 in all)
+            while (!(done = plat::ProcessDone(proc)) && seconds() - lastChange < 300 && seconds() < 2400) {
+                std::this_thread::sleep_for(std::chrono::milliseconds(200));
+                std::string text;
+                long long m = 0, t = 0;
+                if (progressFile.empty() || !plat::ReadText(progressFile, text) || std::sscanf(text.c_str(), "%lld %lld", &m, &t) != 2 || t <= 0) continue;
+                if (m != made || t != total) lastChange = seconds();
+                made = std::min(m, t);
+                total = t;
+                Say("Preparing the shaders: " + std::to_string(made) + " of " + std::to_string(total), float(double(made) / double(total)));
             }
+            {   // (the last word of a run that ended between two looks)
+                std::string text;
+                long long m = 0, t = 0;
+                if (!progressFile.empty() && plat::ReadText(progressFile, text) && std::sscanf(text.c_str(), "%lld %lld", &m, &t) == 2 && t > 0) { made = std::min(m, t); total = t; }
+            }
+            if (!done) {
+                plat::KillProcess(proc);
+                Line("Preparing the shaders stopped moving (" + std::to_string(made) + " of " + std::to_string(total) + " after " + std::to_string(seconds()) +
+                     " s) and was ended: the game finishes it at its first start.");
+            } else if (total > 0 && made == total) {
+                Say("Preparing the shaders: " + std::to_string(total) + " of " + std::to_string(total), 1.0f);
+                Line("Shaders prepared: " + std::to_string(total) + " pipelines in " + std::to_string(seconds()) + " s.");
+            } else {
+                Line("The shaders' preparation ended after " + std::to_string(seconds()) + " s without saying it was done (" + std::to_string(made) + " of " +
+                     std::to_string(total) + "): the game finishes it at its first start.");
+            }
+            if (!progressFile.empty()) plat::DeleteFileAt(progressFile);
         } else {
             Line("The shaders were not prepared (" + perr + "): the game does it at its first start.");
         }

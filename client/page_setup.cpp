@@ -68,10 +68,11 @@ void App::Impl::PageSetup()
     if (busy || builder.Finished() || !builder.Log().empty()) {
         Gap();
         BeginCard("progress");
-        Text(F.display, 22.f, col::text, busy ? "Building" : builder.Succeeded() ? "Finished" : "Stopped");
+        Text(F.display, 22.f, col::text, !busy ? (builder.Succeeded() ? "Finished" : "Stopped")
+                                              : builder.Status().rfind("Preparing the shaders", 0) == 0 ? "Preparing the shaders" : "Building");
         ImGui::PushStyleColor(ImGuiCol_PlotHistogram, V(builder.Finished() && !builder.Succeeded() ? col::red : col::accent));
         ImGui::PushStyleColor(ImGuiCol_FrameBg, V(col::cardHi));
-        ImGui::ProgressBar(builder.Progress(), { -1, 8 }, "");
+        ImGui::ProgressBar(builder.Progress(), { -1, 12 }, "");
         ImGui::PopStyleColor(2);
         Gap(4);
         Text(F.bold, 14.f, col::text, builder.Status().c_str());

@@ -66,9 +66,17 @@ void App::Impl::PageHome()
     BeginCard("ready", 0, "Ready check");
     Check(installed, installed ? "Game installed" : "Game not set up", installed ? "Built from your disc image." : "Go to SETUP: you need your disc image and Title Update 3.");
     if (installed && buildOutdated) {
-        Check(false, "This client has newer code for the game", "The game is linked with it automatically the next time you play (under a minute), or now:");
+        Check(false, "This client has newer code for the game", "The game is linked with it and its shaders prepared automatically the next time you play, or now:");
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + 30);
         if (Button(builder.Running() ? "Updating..." : "Update now", { 130, 30 }, !builder.Running() && !gameRunning)) UpdateBuild();
+        Gap(4);
+    }
+    if (builder.Running()) {   // the build and the shaders' preparation, as far as they are (SETUP has the whole log)
+        ImGui::PushStyleColor(ImGuiCol_PlotHistogram, V(col::accent));
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, V(col::cardHi));
+        ImGui::ProgressBar(builder.Progress(), { -1, 12 }, "");
+        ImGui::PopStyleColor(2);
+        Small(col::dim, builder.Status().c_str());
         Gap(4);
     }
     {

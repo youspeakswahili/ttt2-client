@@ -34,7 +34,7 @@ bool App::Impl::BringBuild(std::string& note)
     CheckBuild();
     if (buildOutdated) {   // this client's own code is newer: linked again (under a minute), then PLAY works
         UpdateBuild();
-        note = "Updating the game with this client's code (under a minute). Press it again when SETUP says it's done.";
+        note = "Updating the game with this client's code and preparing its shaders. SETUP shows how far it is; press this again when it says Finished.";
         return false;
     }
     const std::string engine = Builder::EngineDir();
@@ -128,8 +128,9 @@ Env App::Impl::GraphicsEnv()
 }
 
 // The run that prepares the shaders after a build: the game with the player's graphics settings (the shaders are
-// made for the chosen resolution and renderer path), in a window, silent, ending by itself once the graphics driver
-// has compiled every pipeline of the list (the game build's gpu.xenos.exit_after_shader_storage).
+// made for the chosen resolution and renderer path), its window never shown, silent, ending by itself once the
+// graphics driver has compiled every pipeline of the list (the game build's gpu.xenos.exit_after_shader_storage);
+// how far it is goes into a file the builder reads for its bar.
 Env App::Impl::PrepareEnv(const std::string& dir)
 {
     Env env = GraphicsEnv();
@@ -137,7 +138,9 @@ Env App::Impl::PrepareEnv(const std::string& dir)
                             { "REX_TITLE_UPDATE_ROOT", plat::JoinPath(dir, "update") },
                             { "TTT2_SHADER_LIST", plat::JoinPath(dir, "pipelines.lst") },
                             { "REX_GPU_XENOS_EXIT_AFTER_SHADER_STORAGE", "true" },
+                            { "REX_GPU_XENOS_SHADER_STORAGE_PROGRESS_FILE", plat::JoinPath(plat::ClientDataDir(), "shader_progress.txt") },
                             { "REX_APU_MUTE", "true" },
+                            { "REX_UI_HIDDEN", "true" },
                             { "REX_UI_FULLSCREEN", "false" },
                             { "REX_UI_FULLSCREEN_EXCLUSIVE", "false" } });
     return env;
