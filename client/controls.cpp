@@ -1,5 +1,5 @@
-// TTT2 Client - controllers: the ones plugged in, the player's button map for each (common/input_config.h, read by the
-// game's controller layer, xinput1_4.dll in the game build), the input test and the CONTROLS page.
+// TTT2 Client - controllers: the ones plugged in, the player's button map for each (common/input_config.h, input.ini -
+// the game reads it and the controllers itself, ttt2_pads.cpp), the input test and the CONTROLS page.
 #include "app_impl.h"
 
 #include <cctype>
@@ -496,8 +496,11 @@ void App::Impl::PageControls()
         ImGui::SameLine();
         const bool custom = dv && input.Find(dv->guid);
         if (Button("Reset", { 110, 30 }, custom)) {
+            // the map this controller plays with - found by its GUID, or by its vendor and product (a map made under
+            // another GUID for the same model): that one goes
+            const DeviceMap* used = input.Find(dv->guid);
             for (auto it = input.devices.begin(); it != input.devices.end(); ++it)
-                if (it->guid == dv->guid) { input.devices.erase(it); break; }
+                if (&*it == used) { input.devices.erase(it); break; }
             SaveInput();
         }
     }

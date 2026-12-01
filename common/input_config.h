@@ -143,17 +143,39 @@ struct InputConfig {
         for (char& c : k) if (c >= 'A' && c <= 'F') c = char(c - 'A' + 'a');
         return k;
     }
+    // the device's USB vendor and product (hex 8..11 and 16..19; empty when SDL had none): another SDL build can read
+    // the same controller through another of its drivers - the GUID's version and driver bytes then differ too
+    static std::string VendorProduct(const std::string& g)
+    {
+        if (g.size() < 20) return {};
+        std::string k = g.substr(8, 4) + g.substr(16, 4);
+        for (char& c : k) if (c >= 'A' && c <= 'F') c = char(c - 'A' + 'a');
+        return k.substr(0, 4) == "0000" ? std::string() : k;
+    }
     const DeviceMap* Find(const std::string& guid) const
     {
         for (auto& d : devices) if (d.guid == guid && !d.empty()) return &d;
         const std::string key = GuidKey(guid);
         for (auto& d : devices) if (GuidKey(d.guid) == key && !d.empty()) return &d;
+        const std::string vp = VendorProduct(guid);
+        if (!vp.empty())
+            for (auto& d : devices) if (VendorProduct(d.guid) == vp && !d.empty()) return &d;
         return nullptr;
+    }
+    DeviceMap& GetExact(const std::string& guid)   // (the file's own sections: each kept as written)
+    {
+        for (auto& d : devices) if (d.guid == guid) return d;
+        devices.push_back({});
+        devices.back().guid = guid;
+        return devices.back();
     }
     DeviceMap& Get(const std::string& guid)
     {
         for (auto& d : devices) if (d.guid == guid) return d;
         for (auto& d : devices) if (GuidKey(d.guid) == GuidKey(guid)) { d.guid = guid; return d; }
+        const std::string vp = VendorProduct(guid);
+        if (!vp.empty())
+            for (auto& d : devices) if (VendorProduct(d.guid) == vp && !d.empty()) { d.guid = guid; return d; }
         devices.push_back({});
         devices.back().guid = guid;
         return devices.back();
@@ -183,7 +205,7 @@ inline void ParseConfig(const std::string& text, InputConfig& cfg)
         if (line[0] == '[') {
             const std::string sec = Trim(line.substr(1, line.find(']') == std::string::npos ? std::string::npos : line.find(']') - 1));
             general = sec == "general";
-            dev = sec.rfind("device ", 0) == 0 ? &cfg.Get(Trim(sec.substr(7))) : nullptr;
+            dev = sec.rfind("device ", 0) == 0 ? &cfg.GetExact(Trim(sec.substr(7))) : nullptr;
             continue;
         }
         const size_t eq = line.find('=');
