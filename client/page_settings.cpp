@@ -1,5 +1,6 @@
 // TTT2 Client - SETTINGS, in four tabs: sound and voice chat (live: the running game follows them), graphics and
 // gameplay (read when the game starts), and this window.
+#include <cmath>
 #include "app_impl.h"
 #include "sfx.h"
 
@@ -169,6 +170,30 @@ void App::Impl::PageSettings()
         static const char* sync[] = { "Smooth", "VSync", "Fastest" };
         RowLabel("Display sync", "Smooth: the newest frame at every refresh, never queued - low lag, no tearing. VSync: frames wait in the screen's queue - the most lag. Fastest: every frame the moment it is drawn - for G-Sync / FreeSync screens; other screens show a tear line.", kCtl);
         seg("Graphics", "Sync", 0, sync, 3);
+        {   // the screen's own refresh rate: 60 frames a second do not fit every one evenly
+            int n = 0;
+            SDL_DisplayID* ids = SDL_GetDisplays(&n);
+            const int want = game.GetInt("Graphics", "Monitor", 0);
+            const SDL_DisplayID id = ids && want > 0 && want <= n ? ids[want - 1] : SDL_GetPrimaryDisplay();
+            const SDL_DisplayMode* dm = id ? SDL_GetCurrentDisplayMode(id) : nullptr;
+            const float hz = dm ? dm->refresh_rate : 0.f;
+            SDL_free(ids);
+            if (hz >= 30.f) {
+                const float per = hz / 60.f, off = std::fabs(per - std::round(per));
+                const int syncNow = std::clamp(game.GetInt("Graphics", "Sync", 0), 0, 2);
+                char t[360];
+                if (off < 0.02f)
+                    std::snprintf(t, sizeof t, "This screen runs at %.0f Hz: the game's 60 frames a second fit it evenly.", hz);
+                else if (syncNow == 2)
+                    std::snprintf(t, sizeof t, "This screen runs at %.0f Hz. With G-Sync / FreeSync on, it follows the game's 60 frames a second exactly; "
+                                  "without it you will see a tear line - choose Smooth then.", hz);
+                else
+                    std::snprintf(t, sizeof t, "This screen runs at %.0f Hz: 60 frames a second cannot be spread evenly over it, so some frames stay up longer than "
+                                  "others - a slight, constant judder. If the screen has G-Sync or FreeSync, choose Fastest: the screen then follows the game.", hz);
+                Gap(2);
+                Small(off < 0.02f || syncNow == 2 ? col::faint : col::amber, t);
+            }
+        }
         Divider();
         static const char* asp[] = { "16:9 (bars)", "Stretch" };
         RowLabel("Aspect ratio", "16:9 keeps the original shape on any screen.", kCtl);
