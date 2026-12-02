@@ -27,6 +27,9 @@ bool WriteText(const std::string& path, const std::string& text);   // atomic (t
 bool CopyFileTo(const std::string& from, const std::string& to, std::string& error);
 uint64_t FreeBytes(const std::string& dir);   // free space on dir's drive (or its nearest existing parent); 0 = unknown
 bool ReadBinary(const std::string& path, std::string& out);
+// Any image file (PNG, JPEG, BMP, GIF...) as side x side pixels of R,G,B, top row first: cut to its middle square,
+// then scaled. False: not a picture this system can read.
+bool LoadImageRGB(const std::string& path, int side, std::vector<uint8_t>& rgb);
 bool WriteBinary(const std::string& path, const std::string& data);
 bool MoveFileReplace(const std::string& from, const std::string& to);   // rename; works on a running exe
 bool DeleteFileAt(const std::string& path);

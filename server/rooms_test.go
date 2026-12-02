@@ -384,8 +384,10 @@ func TestBackInTheRoomAfterADisconnect(t *testing.T) {
 	again.name = "Back3"
 	again.send(map[string]any{"t": "hello", "v": 1, "token": cs[2].tok, "client": testClient})
 	again.next("welcome")
-	again.send(map[string]any{"t": "room_join", "code": code})
-	if st := again.room(); st["started"] != true || rowOf(st["members"], "Back3")["here"] != true {
+	// back in the room without asking; asking with the code works too
+	if st := again.room(); st["code"] != code || st["started"] != true || rowOf(st["members"], "Back3")["here"] != true {
 		t.Fatalf("%v", st)
 	}
+	again.send(map[string]any{"t": "room_join", "code": code})
+	again.room()
 }

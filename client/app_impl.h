@@ -17,6 +17,7 @@
 #include <SDL3/SDL.h>
 #include "imgui.h"
 
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -197,4 +198,22 @@ struct App::Impl {
     void PracticeRows(float ctl);
     void ReplaysList(int max);
     void OnlineSummary();
+    // ONLINE's other tabs (page_social.cpp): lobbies, tournaments, friends, rivals, pictures
+    int onlineTab = 0;
+    double socialAskedAt = -100, roomsAskedAt = -100;
+    char addNameBuf[32] = {}, codeBuf[8] = {}, roomNameBuf[40] = {}, chatBuf[200] = {};
+    int newKind = 0, newSize = 2, newRule = 0, newTSize = 1, newBo = 0;
+    bool newPrivate = false;
+    std::string pickedAvatar;
+    std::map<std::string, SDL_Texture*> avatarTex;   // by hash; null: not in the cache (yet)
+    std::map<std::string, int> avatarTried;
+    int avatarsSeen = 0;
+    SDL_Texture* AvatarTex(const std::string& hash);
+    void Avatar(const std::string& name, const std::string& hash, float size);
+    void ChallengeBanner(const Online::View& v);
+    void PersonRow(const Person& p, int kind, bool free);
+    void OnlineFriends(const Online::View& v);
+    void OnlineLobbies(const Online::View& v);
+    void RoomPage(const Online::View& v);
+    void Bracket(const RoomView& r);
 };

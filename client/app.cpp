@@ -348,6 +348,20 @@ void App::Impl::Menu(ImVec2 o, float w, float h)
             flag(ov.state == Online::QUEUED ? col::blue : col::green);
         ImGui::PopID();
     }
+    // the tip jar, at the foot of the column (opens the Ko-fi page in the browser)
+    {
+        const ImVec2 sp = { o.x + 22, o.y + h - 58 }, ss = { w - 54, 40 };
+        ImGui::SetCursorScreenPos(sp);
+        if (ImGui::InvisibleButton("kinder", ss)) plat::OpenUrl("https://ko-fi.com/mumbaibai");
+        const float hv = Anim(ImGui::GetItemID(), ImGui::IsItemHovered() || ImGui::IsItemFocused() ? 1.f : 0.f);
+        d->AddRectFilled(sp, { sp.x + ss.x, sp.y + ss.y }, Alpha(col::accent, 0.10f + 0.14f * hv), 8.f);
+        d->AddRect(sp, { sp.x + ss.x, sp.y + ss.y }, Alpha(col::accent, 0.4f + 0.4f * hv), 8.f);
+        const ImVec2 hc = { sp.x + 21, sp.y + 20 };   // a small heart
+        d->AddCircleFilled({ hc.x - 3.2f, hc.y - 2.5f }, 4.2f, col::accent);
+        d->AddCircleFilled({ hc.x + 3.2f, hc.y - 2.5f }, 4.2f, col::accent);
+        d->AddTriangleFilled({ hc.x - 7.2f, hc.y - 1.0f }, { hc.x + 7.2f, hc.y - 1.0f }, { hc.x, hc.y + 7.5f }, col::accent);
+        d->AddText(F.bold, 13.5f, { sp.x + 38, sp.y + 11 }, hv > 0.5f ? col::text : col::dim, "Gift me a Kinder Maxi");
+    }
     // the right edge: a thin red rule
     d->AddRectFilledMultiColor({ o.x + w - 1, o.y }, { o.x + w, o.y + h }, Alpha(col::accent, 0.f), Alpha(col::accent, 0.f), Alpha(col::accent, 0.6f), Alpha(col::accent, 0.6f));
 }

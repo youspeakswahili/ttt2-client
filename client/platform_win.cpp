@@ -15,6 +15,7 @@
 #include <propsys.h>
 #include <dxgi1_4.h>
 #include <bcrypt.h>
+#include <wincodec.h>
 #include <algorithm>
 #include <mutex>
 #include <SDL3/SDL.h>
@@ -768,6 +769,39 @@ int VideoMemoryFreeMB()
     }
     f->Release();
     return best;
+}
+
+// ---------------------------------------------------------------- pictures (Windows' own image codecs)
+bool LoadImageRGB(const std::string& path, int side, std::vector<uint8_t>& rgb)
+{
+    rgb.clear();
+    ComScope com;
+    IWICImagingFactory* f = nullptr;
+    if (FAILED(CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&f))) || !f) return false;
+    IWICBitmapDecoder* dec = nullptr;
+    IWICBitmapFrameDecode* frame = nullptr;
+    IWICBitmapClipper* clip = nullptr;
+    IWICBitmapScaler* scale = nullptr;
+    IWICFormatConverter* conv = nullptr;
+    bool ok = false;
+    UINT w = 0, h = 0;
+    if (SUCCEEDED(f->CreateDecoderFromFilename(W(path).c_str(), nullptr, GENERIC_READ, WICDecodeMetadataCacheOnDemand, &dec)) &&
+        SUCCEEDED(dec->GetFrame(0, &frame)) && SUCCEEDED(frame->GetSize(&w, &h)) && w >= 8 && h >= 8 && w <= 16384 && h <= 16384) {
+        const UINT sq = std::min(w, h);
+        const WICRect r = { INT((w - sq) / 2), INT((h - sq) / 2), INT(sq), INT(sq) };   // the middle square
+        if (SUCCEEDED(f->CreateBitmapClipper(&clip)) && SUCCEEDED(clip->Initialize(frame, &r)) &&
+            SUCCEEDED(f->CreateBitmapScaler(&scale)) && SUCCEEDED(scale->Initialize(clip, UINT(side), UINT(side), WICBitmapInterpolationModeFant)) &&
+            SUCCEEDED(f->CreateFormatConverter(&conv)) &&
+            SUCCEEDED(conv->Initialize(scale, GUID_WICPixelFormat24bppRGB, WICBitmapDitherTypeNone, nullptr, 0.0, WICBitmapPaletteTypeCustom))) {
+            rgb.resize(size_t(side) * side * 3);
+            ok = SUCCEEDED(conv->CopyPixels(nullptr, UINT(side * 3), UINT(rgb.size()), rgb.data()));
+        }
+    }
+    for (IUnknown* u : { static_cast<IUnknown*>(conv), static_cast<IUnknown*>(scale), static_cast<IUnknown*>(clip), static_cast<IUnknown*>(frame),
+                         static_cast<IUnknown*>(dec), static_cast<IUnknown*>(f) })
+        if (u) u->Release();
+    if (!ok) rgb.clear();
+    return ok;
 }
 
 } // namespace plat

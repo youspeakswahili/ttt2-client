@@ -716,6 +716,18 @@ func (l *Lobby) roomsTick(now time.Time) {
 	}
 }
 
+// roomReattach: a player who signs in while still a member of a room (their connection dropped, the client was
+// started again in the middle of a tournament) is back in it at once.
+func (l *Lobby) roomReattach(s *Session) {
+	for _, r := range l.rooms {
+		if mem := r.member(s.player); mem != nil && !mem.out && r.client == s.client {
+			s.room = r
+			l.roomChanged(r)
+			return
+		}
+	}
+}
+
 // roomDisconnect: the player's connection went. Their place in the room is kept (they can come back with the code);
 // a lobby stops counting them as ready.
 func (l *Lobby) roomDisconnect(s *Session) {

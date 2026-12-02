@@ -41,8 +41,24 @@ struct MatchInfo {
     uint32_t seed = 0;
 };
 
+// Friends, rivals, lobbies and tournaments (server/PROTOCOL.md, the last two sections)
+struct Person { std::string name, avatar, status, room; int rating = 0, games = 0, wins = 0, w = 0, l = 0; };
+struct RoomRow { std::string code, name, kind, host, rule; int players = 0, size = 0, bo = 1; bool started = false; };
+struct RoomMember { std::string name, avatar; int rating = 0, wins = 0, streak = 0, seed = 0; bool ready = false, here = false, out = false; };
+struct BracketMatch { std::string a, b, winner, state, outcome; int score[2] = { 0, 0 }; bool bye = false; };
+struct RoomView {
+    bool in = false;
+    std::string code, name, kind, rule, host, last, champion, playing[2];
+    bool priv = false, started = false;
+    int size = 0, bo = 1;
+    std::vector<RoomMember> members;
+    std::vector<std::pair<std::string, std::string>> chat;   // name, text
+    std::vector<std::vector<BracketMatch>> rounds;            // a started tournament's bracket
+};
+
 class Online {
 public:
+    static constexpr int kAvatarSide = 96, kAvatarBytes = kAvatarSide * kAvatarSide * 3;
     enum State { OFFLINE, CONNECTING, NEED_NAME, LOBBY, QUEUED, CHECKING, READY, FAILED };
 
     struct View {
@@ -69,6 +85,19 @@ public:
         int charsVersion = 0;       // bumped whenever chars changes
         struct RankChange { int c = -1, before = 0, after = 0, pointsBefore = 0, pointsAfter = 0; };
         std::vector<RankChange> lastRanks;   // what the last rated match did to this player's characters
+        // friends, rivals, rooms
+        std::vector<Person> friends, requests, rivals, suggested;
+        std::vector<std::string> sentRequests;
+        std::string avatar;                  // this player's picture (its hash; "" none)
+        std::string socialNote;              // how the last friends / lobby action went
+        std::string challengeFrom;           // a friend's challenge waiting for an answer, until challengeDeadlineMs
+        uint64_t challengeDeadlineMs = 0;
+        std::string challengeSentTo;
+        Person profile;                      // the last profile asked for
+        bool profileFriend = false, profileRival = false;
+        std::vector<RoomRow> rooms;          // the public rooms, as last listed
+        RoomView room;                       // the room this player is in
+        int avatarsVersion = 0;              // bumped when a picture arrives in the cache (AvatarFile)
     };
 
     explicit Online(ServerConfig cfg, std::string dataDir);
@@ -89,6 +118,25 @@ public:
     void Decline();
     static constexpr uint64_t kAcceptMs = 10000;   // the server gives a found match 12 s before it calls it off
     void RequestBoard();
+    // friends, rivals, pictures, challenges
+    void Social();                                               // ask for the lists (kept up to date from then on)
+    void Friend(const std::string& op, const std::string& name); // add, accept, decline, remove, cancel
+    void Rival(bool on, const std::string& name);
+    void Profile(const std::string& name);
+    void SetAvatar(const std::vector<uint8_t>& rgb);             // kAvatarBytes of R,G,B, or empty: no picture
+    void Challenge(const std::string& name);
+    void AnswerChallenge(bool yes);
+    // A picture of the cache by its hash (kAvatarBytes of R,G,B in a file); "" until it has come.
+    std::string AvatarFile(const std::string& hash) const;
+    // lobbies and tournaments
+    void Rooms();
+    void RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo);
+    void RoomJoin(const std::string& code);
+    void RoomLeave();
+    void RoomReady(bool ready);
+    void RoomKick(const std::string& name);
+    void RoomStart();
+    void RoomChat(const std::string& text);
     // The match's result (from the game), with its fights as a JSON array ([{"teams":[[a,b],[c,d]],"winner":0,"draw":false}]).
     void Report(bool iWon, const std::string& fightsJson = "[]");
     // The game takes over the UDP port the connection check ran on (the NATs have it open to the opponent):

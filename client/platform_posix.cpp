@@ -3,6 +3,8 @@
 #include "platform.h"
 #include "../common/input_config.h"
 #include <cstdlib>
+#include <cstring>
+#include <SDL3/SDL.h>
 #include <fstream>
 #include <sstream>
 #include <sys/stat.h>
@@ -87,4 +89,22 @@ void StyleWindow(SDL_Window*) {}
 int RunCapture(const std::string&, const std::string&, const std::string&, std::string&, std::string& error) { error = "not on this platform"; return -1; }
 std::string Sha256File(const std::string&) { return ""; }
 int CpuCount() { return 4; }
+// (UI checks off Windows: a BMP only)
+bool LoadImageRGB(const std::string& path, int side, std::vector<uint8_t>& rgb)
+{
+    rgb.clear();
+    SDL_Surface* src = SDL_LoadBMP(path.c_str());
+    if (!src) return false;
+    const int sq = src->w < src->h ? src->w : src->h;
+    const SDL_Rect from = { (src->w - sq) / 2, (src->h - sq) / 2, sq, sq };
+    SDL_Surface* out = SDL_CreateSurface(side, side, SDL_PIXELFORMAT_RGB24);
+    bool ok = out && SDL_BlitSurfaceScaled(src, &from, out, nullptr, SDL_SCALEMODE_LINEAR);
+    if (ok) {
+        rgb.resize(size_t(side) * side * 3);
+        for (int y = 0; y < side; ++y) std::memcpy(rgb.data() + size_t(y) * side * 3, static_cast<const uint8_t*>(out->pixels) + size_t(y) * out->pitch, size_t(side) * 3);
+    }
+    SDL_DestroySurface(src);
+    if (out) SDL_DestroySurface(out);
+    return ok;
+}
 } // namespace plat

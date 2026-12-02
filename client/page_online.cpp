@@ -90,6 +90,22 @@ void App::Impl::PageOnline()
     }
     if (now - lastBoard > 60 && v.state == Online::LOBBY) { online->RequestBoard(); lastBoard = now; }
 
+    // a friend's challenge, and the tabs: PLAY (the queues), LOBBIES and FRIENDS (page_social.cpp). While a match is
+    // being searched, checked or played, the first one shows whatever is chosen.
+    avatarsSeen = v.avatarsVersion;
+    ChallengeBanner(v);
+    if (v.state == Online::LOBBY) {
+        static const char* tabs[] = { "PLAY", "LOBBIES & TOURNAMENTS", "FRIENDS & RIVALS" };
+        static bool wasInRoom = false;
+        if (v.room.in && !wasInRoom) onlineTab = 1;   // joined one (a friend's, by a code): there
+        wasInRoom = v.room.in;
+        if (const char* tab = std::getenv("TTT2_FAKE_TAB")) onlineTab = std::atoi(tab);   // (UI checks)
+        onlineTab = Tabs("onlinetabs", onlineTab, tabs, 3);
+        Gap(8);
+        if (onlineTab == 1) { OnlineLobbies(v); return; }
+        if (onlineTab == 2) { OnlineFriends(v); return; }
+    }
+
     // ---- you
     BeginCard("me");
     if (!renaming) {
@@ -147,12 +163,13 @@ void App::Impl::PageOnline()
         RowLabel("Max ping", "Only opponents within this. Lower: better connections, longer waits.", ctl);
         if (Segmented("ping", &qPing, pings, 5, ctl)) SaveQueuePrefs();
         Gap(10);
-        if (BigButton("FIND MATCH", { 280, 54 }, installed)) {
+        if (BigButton("FIND MATCH", { 280, 54 }, installed && !v.room.in)) {
             static const char* m[] = { "ranked", "casual" };
             static const char* sd[] = { "any", "p1", "p2" };
             online->Queue(m[qMode], sd[qSide], kPings[qPing]);
         }
         if (!installed) { ImGui::SameLine(0, 14); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 16); Small(col::amber, "Set up the game first (SETUP)."); }
+        else if (v.room.in) { ImGui::SameLine(0, 14); ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 16); Small(col::amber, "You are in a lobby: leave it to search here."); }
         EndCard();
     } else if (v.state == Online::QUEUED) {
         BeginCard("searching");
@@ -223,7 +240,7 @@ void App::Impl::PageOnline()
             d->AddText(F.heavy, 18.f, { p.x, p.y - 2 }, col::text, head);
             ImGui::Dummy({ w, h + 6 });
         }
-        std::snprintf(t, sizeof t, "%s   ·   you are %s", v.match.mode == "ranked" ? "Ranked" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
+        std::snprintf(t, sizeof t, "%s   ·   you are %s", v.match.mode == "ranked" ? "Ranked" : v.match.mode == "tournament" ? "Tournament match" : v.match.mode == "lobby" ? "Lobby match" : v.match.mode == "friendly" ? "Friendly match" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
         Text(F.bold, 16.f, col::accent, t);
         Gap(2);
         ConnectionBadge(v.match.opponentConn, v.state == Online::READY ? v.match.rtt : 0);

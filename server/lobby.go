@@ -255,6 +255,7 @@ func (l *Lobby) Serve(c *wsConn, remote string) {
 	}
 	s.Send(welcome)
 	l.reattach(s)
+	l.roomReattach(s)
 	l.tellFriends(p)
 	l.mu.Unlock()
 	log.Printf("%s signed in (%s)", snap.Name, remote)

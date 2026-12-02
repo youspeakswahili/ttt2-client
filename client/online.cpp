@@ -3,6 +3,7 @@
 #include "net.h"
 #include "platform.h"
 #include "upnp.h"
+#include "miniz.h"
 
 #include <algorithm>
 #include <cstring>
@@ -69,6 +70,9 @@ struct Online::Impl {
     uint32_t seq = 0;
     std::map<uint32_t, std::pair<uint64_t, int>> sent;   // seq -> (time, path 0 direct / 1 relay)
     std::vector<int> directRtt, relayRtt;
+    // pictures asked for this session (by name), so each is asked for once
+    std::map<std::string, std::string> avatarAsked;   // name -> hash asked for
+    bool socialAsked = false;                          // the lists were asked for: asked again after a reconnect
 };
 
 Online::Online(ServerConfig cfg, std::string dataDir) : cfg_(std::move(cfg)), dataDir_(std::move(dataDir)) {}
@@ -202,6 +206,102 @@ static void ReadChars(Online::View& v, const json::Value& chars)
     ++v.charsVersion;
 }
 
+// ---------------------------------------------------------------- friends, rivals, pictures, rooms
+namespace {
+const char kB64[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+std::string B64(const uint8_t* d, size_t n)
+{
+    std::string o;
+    o.reserve((n + 2) / 3 * 4);
+    for (size_t i = 0; i < n; i += 3) {
+        const uint32_t v = uint32_t(d[i]) << 16 | (i + 1 < n ? uint32_t(d[i + 1]) << 8 : 0) | (i + 2 < n ? d[i + 2] : 0);
+        o += kB64[v >> 18]; o += kB64[(v >> 12) & 63];
+        o += i + 1 < n ? kB64[(v >> 6) & 63] : '=';
+        o += i + 2 < n ? kB64[v & 63] : '=';
+    }
+    return o;
+}
+std::vector<uint8_t> UnB64(const std::string& t)
+{
+    std::vector<uint8_t> o;
+    uint32_t v = 0;
+    int bits = 0;
+    for (char c : t) {
+        const char* at = c == '=' ? nullptr : std::strchr(kB64, c);
+        if (!at || !c) continue;
+        v = v << 6 | uint32_t(at - kB64);
+        if ((bits += 6) >= 8) { bits -= 8; o.push_back(uint8_t(v >> bits)); }
+    }
+    return o;
+}
+bool HashOk(const std::string& h) { return h.size() == 16 && h.find_first_not_of("0123456789abcdef") == std::string::npos; }
+Person ReadPerson(const json::Value& r)
+{
+    Person p;
+    p.name = r["name"].Str(); p.avatar = r["avatar"].Str(); p.status = r["status"].Str(); p.room = r["room"].Str();
+    p.rating = r["rating"].Int(); p.games = r["games"].Int(); p.wins = r["wins"].Int(); p.w = r["w"].Int(); p.l = r["l"].Int();
+    return p;
+}
+} // namespace
+
+std::string Online::AvatarFile(const std::string& hash) const
+{
+    if (!HashOk(hash)) return {};
+    const std::string f = plat::JoinPath(plat::JoinPath(dataDir_, "avatars"), hash + ".rgb");
+    return plat::FileExists(f) ? f : std::string();
+}
+void Online::Social() { Post([this] { p_->socialAsked = true; SendJson("{\"t\":\"social\"}"); }); }
+void Online::Friend(const std::string& op, const std::string& name)
+{
+    Post([=, this] { SendJson("{\"t\":\"friend\",\"op\":" + json::Quote(op) + ",\"name\":" + json::Quote(name) + "}"); });
+}
+void Online::Rival(bool on, const std::string& name)
+{
+    Post([=, this] { SendJson(std::string("{\"t\":\"rival\",\"op\":\"") + (on ? "add" : "remove") + "\",\"name\":" + json::Quote(name) + "}"); });
+}
+void Online::Profile(const std::string& name) { Post([=, this] { SendJson("{\"t\":\"profile\",\"name\":" + json::Quote(name) + "}"); }); }
+void Online::SetAvatar(const std::vector<uint8_t>& rgb)
+{
+    if (!rgb.empty() && rgb.size() != size_t(kAvatarBytes)) return;   // not a picture: nothing is sent
+    Post([=, this] {
+        std::string data;
+        if (rgb.size() == size_t(kAvatarBytes)) {
+            mz_ulong n = mz_compressBound(mz_ulong(rgb.size()));
+            std::vector<uint8_t> z(n);
+            if (mz_compress2(z.data(), &n, rgb.data(), mz_ulong(rgb.size()), 9) != MZ_OK) return;
+            data = B64(z.data(), n);
+        }
+        SendJson("{\"t\":\"avatar_set\",\"data\":\"" + data + "\"}");
+    });
+}
+void Online::Challenge(const std::string& name) { Post([=, this] { SendJson("{\"t\":\"challenge\",\"name\":" + json::Quote(name) + "}"); }); }
+void Online::AnswerChallenge(bool yes)
+{
+    Post([=, this] {
+        std::string from;
+        {
+            std::lock_guard l(m_);
+            from = view_.challengeFrom;
+            view_.challengeFrom.clear();
+        }
+        if (!from.empty()) SendJson("{\"t\":\"challenge_answer\",\"name\":" + json::Quote(from) + ",\"ok\":" + (yes ? "true" : "false") + "}");
+    });
+}
+void Online::Rooms() { Post([this] { SendJson("{\"t\":\"rooms\"}"); }); }
+void Online::RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo)
+{
+    Post([=, this] {
+        SendJson("{\"t\":\"room_create\",\"kind\":" + json::Quote(kind) + ",\"name\":" + json::Quote(name) + ",\"private\":" + (priv ? "true" : "false") +
+                 ",\"size\":" + std::to_string(size) + ",\"rule\":" + json::Quote(rule) + ",\"bo\":" + std::to_string(bo) + "}");
+    });
+}
+void Online::RoomJoin(const std::string& code) { Post([=, this] { SendJson("{\"t\":\"room_join\",\"code\":" + json::Quote(code) + "}"); }); }
+void Online::RoomLeave() { Post([this] { SendJson("{\"t\":\"room_leave\"}"); }); }
+void Online::RoomReady(bool ready) { Post([=, this] { SendJson(std::string("{\"t\":\"room_ready\",\"ready\":") + (ready ? "true" : "false") + "}"); }); }
+void Online::RoomKick(const std::string& name) { Post([=, this] { SendJson("{\"t\":\"room_kick\",\"name\":" + json::Quote(name) + "}"); }); }
+void Online::RoomStart() { Post([this] { SendJson("{\"t\":\"room_start\"}"); }); }
+void Online::RoomChat(const std::string& text) { Post([=, this] { SendJson("{\"t\":\"room_chat\",\"text\":" + json::Quote(text) + "}"); }); }
+
 void Online::RequestBoard() { Post([this] { SendJson("{\"t\":\"leaderboard\"}"); }); }
 void Online::Report(bool iWon, const std::string& fightsJson)
 {
@@ -306,6 +406,10 @@ void Online::Run()
                 SendJson("{\"t\":\"ping\"}");
                 impl.nextPing = now + 20000;
             }
+            {   // a challenge nobody answered is over
+                std::lock_guard l(m_);
+                if (!view_.challengeFrom.empty() && now >= view_.challengeDeadlineMs) view_.challengeFrom.clear();
+            }
         }
 
         // UDP: tell the server our public address every 2 s while signed in; the check's probes; answers
@@ -362,6 +466,12 @@ void Online::Handle(const std::string& text)
         ReadChars(v, m["chars"]);
         impl.nextReflect = 0;
         impl.ws->Send("{\"t\":\"leaderboard\"}");
+        // back after a lost connection: the lists again, and the place in the room (the server kept it if it could)
+        impl.avatarAsked.clear();
+        if (impl.socialAsked) impl.ws->Send("{\"t\":\"social\"}");
+        if (v.room.in) impl.ws->Send("{\"t\":\"room_join\",\"code\":" + json::Quote(v.room.code) + "}");
+        v.room = {};
+        v.challengeFrom.clear();
     } else if (t == "renamed") {
         impl.renaming = false;
         v.name = m["name"].Str();
@@ -370,6 +480,13 @@ void Online::Handle(const std::string& text)
     } else if (t == "error" && impl.renaming && (m["code"].Str() == "name_taken" || m["code"].Str() == "bad_name")) {
         impl.renaming = false;
         v.error = m["message"].Str();
+    } else if (t == "error" && [&] {
+                   static const char* social[] = { "no_such_player", "list_full", "not_friends", "not_free", "other_version", "expired", "bad_picture",
+                                                   "no_such_room", "full", "started", "too_few" };
+                   for (const char* c : social) if (m["code"].Str() == c) return true;
+                   return (m["code"].Str() == "busy" || m["code"].Str() == "bad_request") && v.state == LOBBY;
+               }()) {
+        v.socialNote = m["message"].Str();
     } else if (t == "error") {
         const std::string code = m["code"].Str();
         v.error = m["message"].Str();
@@ -436,10 +553,12 @@ void Online::Handle(const std::string& text)
         impl.checking = false;
     } else if (t == "cancelled") {
         const std::string why = m["reason"].Str();
-        v.notice = why == "too_far" ? "That opponent was too far away. Still searching."
-                 : why == "check_failed" ? "Could not connect to that opponent. Still searching."
-                 : why == "opponent_left" ? "Your opponent declined or left. Still searching."
-                 : "The match did not start. Still searching.";
+        const bool fromQueue = v.match.mode == "ranked" || v.match.mode == "casual" || v.match.mode.empty();
+        v.notice = why == "too_far" ? "That opponent was too far away."
+                 : why == "check_failed" ? "Could not connect to that opponent."
+                 : why == "opponent_left" ? "Your opponent declined or left."
+                 : "The match did not start.";
+        if (fromQueue) v.notice += " Still searching.";
         v.match = {};
         v.state = LOBBY;   // a "queued" follows when we are back in the queue
         impl.checking = false;
@@ -458,10 +577,100 @@ void Online::Handle(const std::string& text)
         v.lastRanks.clear();
         for (const json::Value& r : m["ranks"].a)
             v.lastRanks.push_back({ r["c"].Int(), r["before"].Int(), r["after"].Int(), r["pb"].Int(), r["pa"].Int() });
+    } else if (t == "social") {
+        v.friends.clear(); v.requests.clear(); v.rivals.clear(); v.suggested.clear(); v.sentRequests.clear();
+        for (const json::Value& r : m["friends"].a) v.friends.push_back(ReadPerson(r));
+        for (const json::Value& r : m["requests"].a) v.requests.push_back(ReadPerson(r));
+        for (const json::Value& r : m["rivals"].a) v.rivals.push_back(ReadPerson(r));
+        for (const json::Value& r : m["suggested"].a) v.suggested.push_back(ReadPerson(r));
+        for (const json::Value& r : m["sent"].a) v.sentRequests.push_back(r.Str());
+        v.avatar = m["avatar"].Str();
+        v.socialNote.clear();
+    } else if (t == "profile") {
+        v.profile = ReadPerson(m);
+        v.profileFriend = m["friend"].Bool();
+        v.profileRival = m["rival"].Bool();
+    } else if (t == "avatar_set") {
+        v.avatar = m["hash"].Str();
+        v.socialNote = v.avatar.empty() ? "Your picture is gone." : "Your picture is set.";
+    } else if (t == "avatar") {
+        // into the cache, checked: exactly one picture's worth of bytes
+        const std::string hash = m["hash"].Str();
+        const std::vector<uint8_t> z = UnB64(m["data"].Str());
+        std::vector<uint8_t> rgb(kAvatarBytes + 1);
+        mz_ulong n = mz_ulong(rgb.size());
+        if (HashOk(hash) && !z.empty() && mz_uncompress(rgb.data(), &n, z.data(), mz_ulong(z.size())) == MZ_OK && n == mz_ulong(kAvatarBytes)) {
+            const std::string dir = plat::JoinPath(dataDir_, "avatars");
+            m_.unlock();
+            plat::MakeDir(dir);
+            plat::WriteBinary(plat::JoinPath(dir, hash + ".rgb"), std::string(reinterpret_cast<const char*>(rgb.data()), kAvatarBytes));
+            m_.lock();
+            ++v.avatarsVersion;
+        }
+    } else if (t == "challenged") {
+        v.challengeFrom = m["name"].Str();
+        v.challengeDeadlineMs = net::NowMs() + uint64_t(std::max(5, m["seconds"].Int())) * 1000;
+    } else if (t == "challenge_sent") {
+        v.challengeSentTo = m["name"].Str();
+        v.socialNote = "Challenge sent to " + v.challengeSentTo + ".";
+    } else if (t == "challenge_declined") {
+        v.challengeSentTo.clear();
+        v.socialNote = m["name"].Str() + " said no.";
+    } else if (t == "rooms") {
+        v.rooms.clear();
+        for (const json::Value& r : m["rooms"].a) {
+            RoomRow row;
+            row.code = r["code"].Str(); row.name = r["name"].Str(); row.kind = r["kind"].Str(); row.host = r["host"].Str(); row.rule = r["rule"].Str();
+            row.players = r["players"].Int(); row.size = r["size"].Int(); row.bo = r["bo"].Int(); row.started = r["started"].Bool();
+            v.rooms.push_back(row);
+        }
+    } else if (t == "room") {
+        RoomView& r = v.room;
+        r = {};
+        r.in = true;
+        r.code = m["code"].Str(); r.name = m["name"].Str(); r.kind = m["kind"].Str(); r.rule = m["rule"].Str(); r.host = m["host"].Str();
+        r.last = m["last"].Str(); r.champion = m["champion"].Str();
+        r.priv = m["private"].Bool(); r.started = m["started"].Bool(); r.size = m["size"].Int(); r.bo = m["bo"].Int();
+        if (m["playing"].a.size() == 2) { r.playing[0] = m["playing"].a[0].Str(); r.playing[1] = m["playing"].a[1].Str(); }
+        for (const json::Value& x : m["members"].a) {
+            RoomMember mem;
+            mem.name = x["name"].Str(); mem.avatar = x["avatar"].Str(); mem.rating = x["rating"].Int(); mem.wins = x["wins"].Int();
+            mem.streak = x["streak"].Int(); mem.seed = x["seed"].Int(); mem.ready = x["ready"].Bool(); mem.here = x["here"].Bool(); mem.out = x["out"].Bool();
+            r.members.push_back(mem);
+        }
+        for (const json::Value& x : m["chat"].a) r.chat.push_back({ x["name"].Str(), x["text"].Str() });
+        for (const json::Value& round : m["rounds"].a) {
+            std::vector<BracketMatch> row;
+            for (const json::Value& x : round.a) {
+                BracketMatch b;
+                b.a = x["a"].Str(); b.b = x["b"].Str(); b.winner = x["winner"].Str(); b.state = x["state"].Str(); b.outcome = x["outcome"].Str();
+                b.bye = x["bye"].Bool();
+                if (x["score"].a.size() == 2) { b.score[0] = x["score"].a[0].Int(); b.score[1] = x["score"].a[1].Int(); }
+                row.push_back(b);
+            }
+            r.rounds.push_back(row);
+        }
+    } else if (t == "room_left") {
+        v.room = {};
+        v.socialNote = m["reason"].Str() == "closed" ? "The lobby was closed." : "";
     } else if (t == "leaderboard") {
         v.board.clear();
         for (const json::Value& r : m["rows"].a)
             v.board.push_back({ r["rank"].Int(), r["name"].Str(), r["rating"].Int(), r["games"].Int(), r["wins"].Int() });
+    }
+    // pictures this message named that are not in the cache yet: asked for, each once
+    if (t == "social" || t == "room" || t == "profile") {
+        const std::string dir = plat::JoinPath(dataDir_, "avatars");
+        auto want = [&](const std::string& name, const std::string& hash) {
+            if (!HashOk(hash) || impl.avatarAsked[name] == hash) return;
+            impl.avatarAsked[name] = hash;
+            if (!plat::FileExists(plat::JoinPath(dir, hash + ".rgb"))) impl.ws->Send("{\"t\":\"avatar\",\"name\":" + json::Quote(name) + "}");
+        };
+        for (const auto* list : { &v.friends, &v.requests, &v.rivals, &v.suggested })
+            for (const Person& p : *list) want(p.name, p.avatar);
+        for (const RoomMember& mem : v.room.members) want(mem.name, mem.avatar);
+        want(v.profile.name, v.profile.avatar);
+        want(v.name, v.avatar);
     }
 }
 
