@@ -151,11 +151,12 @@ void App::Impl::PageOnline()
         const float ctl = 440;
         TeamRows(ctl);
         Divider();
-        static const char* modes[] = { "Ranked", "Casual" };
+        static const char* modes[] = { "Ranked", "Casual", "Hardcore" };
         static const char* sides[] = { "Either side", "1P (left)", "2P (right)" };
         static const char* pings[] = { "60 ms", "90 ms", "120 ms", "150 ms", "200 ms" };
-        RowLabel("Mode", "Ranked changes your rating and your characters' ranks. Casual doesn't.", ctl);
-        if (Segmented("mode", &qMode, modes, 2, ctl)) SaveQueuePrefs();
+        RowLabel("Mode", qMode == 2 ? "Hardcore: no health bars, no timer, no names - and the game runs a tenth faster. Unrated, for people who think they know this game."
+                                    : "Ranked changes your rating and your characters' ranks. Casual doesn't.", ctl);
+        if (Segmented("mode", &qMode, modes, 3, ctl)) SaveQueuePrefs();
         Divider();
         RowLabel("Side", "A locked side is guaranteed: you are never matched with someone who locked the same one.", ctl);
         if (Segmented("side", &qSide, sides, 3, ctl)) SaveQueuePrefs();
@@ -164,7 +165,7 @@ void App::Impl::PageOnline()
         if (Segmented("ping", &qPing, pings, 5, ctl)) SaveQueuePrefs();
         Gap(10);
         if (BigButton("FIND MATCH", { 280, 54 }, installed && !v.room.in)) {
-            static const char* m[] = { "ranked", "casual" };
+            static const char* m[] = { "ranked", "casual", "hardcore" };
             static const char* sd[] = { "any", "p1", "p2" };
             online->Queue(m[qMode], sd[qSide], kPings[qPing]);
         }
@@ -192,7 +193,7 @@ void App::Impl::PageOnline()
             ImGui::Dummy({ 10, 72 });
         }
         const char* side = v.queueSide == "p1" ? "1P side" : v.queueSide == "p2" ? "2P side" : "either side";
-        std::snprintf(t, sizeof t, "%s  ·  %s  ·  %d:%02d", v.queueMode == "ranked" ? "Ranked" : "Casual", side, secs / 60, secs % 60);
+        std::snprintf(t, sizeof t, "%s  ·  %s  ·  %d:%02d", v.queueMode == "ranked" ? "Ranked" : v.queueMode == "hardcore" ? "Hardcore" : "Casual", side, secs / 60, secs % 60);
         Text(F.bold, 15.f, col::accent, t);
         Gap(10);
         if (Button("Cancel", { 140, 36 })) online->Cancel();
@@ -240,7 +241,7 @@ void App::Impl::PageOnline()
             d->AddText(F.heavy, 18.f, { p.x, p.y - 2 }, col::text, head);
             ImGui::Dummy({ w, h + 6 });
         }
-        std::snprintf(t, sizeof t, "%s   ·   you are %s", v.match.mode == "ranked" ? "Ranked" : v.match.mode == "tournament" ? "Tournament match" : v.match.mode == "lobby" ? "Lobby match" : v.match.mode == "friendly" ? "Friendly match" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
+        std::snprintf(t, sizeof t, "%s   ·   you are %s", v.match.mode == "ranked" ? "Ranked" : v.match.mode == "hardcore" ? "Hardcore" : v.match.mode == "tournament" ? "Tournament match" : v.match.mode == "lobby" ? "Lobby match" : v.match.mode == "friendly" ? "Friendly match" : "Casual", v.match.side == "p1" ? "1P (left)" : "2P (right)");
         Text(F.bold, 16.f, col::accent, t);
         Gap(2);
         ConnectionBadge(v.match.opponentConn, v.state == Online::READY ? v.match.rtt : 0);

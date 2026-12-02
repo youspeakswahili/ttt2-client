@@ -42,17 +42,18 @@ type Session struct {
 	closed   bool
 	queue    *QueueEntry
 	match    *Match
-	room     *Room     // the lobby or tournament they are in (rooms.go)
-	social   bool      // asked for their friends list: told when it changes
+	room     *Room // the lobby or tournament they are in (rooms.go)
+	social   bool  // asked for their friends list: told when it changes
 	lastChat time.Time
 }
 
 type QueueEntry struct {
-	s       *Session
-	mode    string // ranked, casual
-	side    string // p1, p2, any
-	maxPing int
-	since   time.Time
+	s        *Session
+	mode     string // ranked, casual
+	side     string // p1, p2, any
+	maxPing  int
+	hardcore bool // hardcore mode: no HUD, the game a tenth faster - both games are told
+	since    time.Time
 }
 
 type check struct {
@@ -92,13 +93,13 @@ func keyOf(a, b string) pairKey {
 }
 
 type Lobby struct {
-	mu       sync.Mutex
-	store    *Store
-	udp      *UDPServer
-	sessions map[string]*Session // by player id
-	queue    []*QueueEntry
-	matches  map[string]*Match
-	failed   map[pairKey]time.Time
+	mu         sync.Mutex
+	store      *Store
+	udp        *UDPServer
+	sessions   map[string]*Session // by player id
+	queue      []*QueueEntry
+	matches    map[string]*Match
+	failed     map[pairKey]time.Time
 	rooms      map[string]*Room
 	challenges map[pairKey]time.Time // {from, to}: when it was made
 }
@@ -173,16 +174,17 @@ type inMsg struct {
 	Winner  string  `json:"winner"`
 	Fights  []Fight `json:"fights"`
 	// friends, rivals, pictures (social.go) and rooms (rooms.go)
-	Op      string `json:"op"`
-	Data    string `json:"data"`
-	Text    string `json:"text"`
-	Code    string `json:"code"`
-	Kind    string `json:"kind"`
-	Rule    string `json:"rule"`
-	Size    int    `json:"size"`
-	Bo      int    `json:"bo"`
-	Private bool   `json:"private"`
-	Ready   bool   `json:"ready"`
+	Op       string `json:"op"`
+	Data     string `json:"data"`
+	Text     string `json:"text"`
+	Code     string `json:"code"`
+	Kind     string `json:"kind"`
+	Rule     string `json:"rule"`
+	Size     int    `json:"size"`
+	Bo       int    `json:"bo"`
+	Private  bool   `json:"private"`
+	Hardcore bool   `json:"hardcore"`
+	Ready    bool   `json:"ready"`
 }
 
 // Serve runs one client connection until it closes.
@@ -288,7 +290,7 @@ func (l *Lobby) handle(s *Session, m *inMsg) {
 			s.sendError("busy", "leave your lobby first")
 			return
 		}
-		if m.Mode != "ranked" && m.Mode != "casual" {
+		if m.Mode != "ranked" && m.Mode != "casual" && m.Mode != "hardcore" {
 			m.Mode = "casual"
 		}
 		if m.Side != "p1" && m.Side != "p2" {
@@ -301,7 +303,7 @@ func (l *Lobby) handle(s *Session, m *inMsg) {
 		if s.queue != nil {
 			l.unqueue(s)
 		}
-		s.queue = &QueueEntry{s: s, mode: m.Mode, side: m.Side, maxPing: m.MaxPing, since: time.Now()}
+		s.queue = &QueueEntry{s: s, mode: m.Mode, side: m.Side, maxPing: m.MaxPing, since: time.Now(), hardcore: m.Mode == "hardcore"}
 		l.queue = append(l.queue, s.queue)
 		s.Send(map[string]any{"t": "queued", "mode": m.Mode, "side": m.Side})
 	case "cancel":
@@ -503,9 +505,9 @@ func (l *Lobby) Tick(now time.Time) {
 }
 
 // proposeDirect: a match between two players who are not in the queue (a challenge, a room's); a stands on the 1P side.
-func (l *Lobby) proposeDirect(a, b *Session, mode string, now time.Time) *Match {
-	ea := &QueueEntry{s: a, mode: mode, side: "p1", maxPing: 400, since: now}
-	eb := &QueueEntry{s: b, mode: mode, side: "p2", maxPing: 400, since: now}
+func (l *Lobby) proposeDirect(a, b *Session, mode string, hardcore bool, now time.Time) *Match {
+	ea := &QueueEntry{s: a, mode: mode, side: "p1", maxPing: 400, since: now, hardcore: hardcore}
+	eb := &QueueEntry{s: b, mode: mode, side: "p2", maxPing: 400, since: now, hardcore: hardcore}
 	m := l.propose(ea, eb, now)
 	m.noQueue = true
 	return m
@@ -523,7 +525,7 @@ func (l *Lobby) propose(a, b *QueueEntry, now time.Time) *Match {
 		other := m.sessions[1-i]
 		op := l.store.Snapshot(other.player)
 		s.Send(map[string]any{
-			"t": "proposal", "match": m.id, "mode": m.mode, "side": []string{"p1", "p2"}[i],
+			"t": "proposal", "match": m.id, "mode": m.mode, "side": []string{"p1", "p2"}[i], "hardcore": a.hardcore,
 			"opponent":     map[string]any{"name": op.Name, "rating": op.Rating},
 			"peer":         map[string]any{"addr": l.udp.PlayerAddr(other.udpToken), "addr2": mappedAddr(l.udp.PlayerAddr(other.udpToken), other.mapped)},
 			"relay":        map[string]any{"port": l.udp.Port(), "token": m.relay[i]},

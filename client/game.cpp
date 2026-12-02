@@ -173,6 +173,7 @@ void App::Impl::StartPractice()
     env.insert(env.end(), { { "TTT2_BOOT", "practice" },   // the game walks its character select to these picks
                             { "TTT2_FIGHTERS", std::to_string(a) + "," + std::to_string(b) + "," + std::to_string(c) + "," + std::to_string(d) },
                             { "TTT2_STAGE", std::to_string(client.GetInt("practice", "stage", -1)) } });
+    if (client.GetInt("practice", "hardcore", 0)) env.push_back({ "TTT2_HARDCORE", "1" });   // to get used to it
     Launch(env, gameProc, launchNote);
 }
 
@@ -351,7 +352,7 @@ void App::Impl::StartOnline()
     online = std::make_unique<Online>(cfg, plat::ClientDataDir());
     online->clientVersion = TTT2_CLIENT_VERSION;
     online->Start();
-    qMode = std::clamp(client.GetInt("online", "mode", 0), 0, 1);
+    qMode = std::clamp(client.GetInt("online", "mode", 0), 0, 2);
     qSide = std::clamp(client.GetInt("online", "side", 0), 0, 2);
     qPing = std::clamp(client.GetInt("online", "ping", 2), 0, 4);
 }
@@ -419,6 +420,8 @@ bool App::Impl::StartMatch(const MatchInfo& m)
                                 { "TTT2_ONLINE_PICKS", "1" }, { "TTT2_LIVE_EXIT", "1" } });
     else if (casualRoom)
         env.insert(env.end(), { { "TTT2_MATCH_KIND", "casual" }, { "TTT2_ONLINE_FAST", "1" }, { "TTT2_ONLINE_PICKS", "1" }, { "TTT2_LIVE_EXIT", "1" } });
+    // hardcore mode (the server says so to both players): no HUD, the game's clock a tenth faster
+    if (m.hardcore) env.push_back({ "TTT2_HARDCORE", "1" });
     {
         char stamp[40] = "match";
         const std::time_t now = std::time(nullptr);

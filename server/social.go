@@ -297,7 +297,9 @@ func (l *Lobby) sendSocial(s *Session) {
 	}
 	l.store.mu.Unlock()
 	sort.Strings(sent)
-	sort.Slice(most, func(i, j int) bool { return most[i].n > most[j].n || (most[i].n == most[j].n && most[i].id < most[j].id) })
+	sort.Slice(most, func(i, j int) bool {
+		return most[i].n > most[j].n || (most[i].n == most[j].n && most[i].id < most[j].id)
+	})
 	if len(most) > 3 {
 		most = most[:3]
 	}
@@ -446,7 +448,7 @@ func (l *Lobby) handleSocial(s *Session, m *inMsg) bool {
 		default:
 			l.unqueue(s)
 			l.unqueue(ps)
-			l.proposeDirect(ps, s, "friendly", time.Now())
+			l.proposeDirect(ps, s, "friendly", false, time.Now())
 			log.Printf("challenge: %s vs %s", p.Name, s.player.Name)
 		}
 	default:

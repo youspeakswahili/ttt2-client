@@ -235,6 +235,7 @@ void App::Impl::RoomPage(const Online::View& v)
     Text(F.heavy, 30.f, col::text, r.name.c_str());
     std::snprintf(t, sizeof t, "%s   ·   code %s   ·   %d of %d players   ·   %s%s", tournament ? "Tournament" : "Lobby", r.code.c_str(), int(r.members.size()), r.size,
                   tournament ? (r.bo == 3 ? "first to 2" : "single game") : ModeWord(r.rule), r.priv ? "   ·   private" : "");
+    if (r.hardcore) { ImGui::SameLine(0, 12); Pill("HARDCORE", col::accent); }
     Text(F.bold, 14.f, col::accent, t);
     Small(col::dim, tournament ? "Single elimination, seeded by rating. Your match starts by itself when it is your turn: stay in this lobby."
                                : "The two at the front of the line play; the next match starts by itself. Share the code to invite people.");
@@ -378,8 +379,12 @@ void App::Impl::OnlineLobbies(const Online::View& v)
         RowLabel("Private", "Not in the list: only people with the code can join.", ctl);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 54);
         Toggle("priv", &newPrivate);
+        Divider();
+        RowLabel("Hardcore", "Every match without the HUD and a tenth faster.", ctl);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 54);
+        Toggle("hard", &newHardcore);
         Gap(8);
-        if (BigButton("MAKE THE LOBBY", { 280, 48 }, free)) online->RoomCreate("lobby", roomNameBuf, newPrivate, sizeOf[std::clamp(newSize, 0, 4)], newRule ? "rotate" : "winner", 1);
+        if (BigButton("MAKE THE LOBBY", { 280, 48 }, free)) online->RoomCreate("lobby", roomNameBuf, newPrivate, sizeOf[std::clamp(newSize, 0, 4)], newRule ? "rotate" : "winner", 1, newHardcore);
     } else {
         static const char* sizes[] = { "4", "8", "16" };
         static const int sizeOf[] = { 4, 8, 16 };
@@ -393,8 +398,12 @@ void App::Impl::OnlineLobbies(const Online::View& v)
         RowLabel("Private", "Not in the list: only people with the code can join.", ctl);
         ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 54);
         Toggle("privt", &newPrivate);
+        Divider();
+        RowLabel("Hardcore", "Every match without the HUD and a tenth faster.", ctl);
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 54);
+        Toggle("hardt", &newHardcore);
         Gap(8);
-        if (BigButton("MAKE THE TOURNAMENT", { 280, 48 }, free)) online->RoomCreate("tournament", roomNameBuf, newPrivate, sizeOf[std::clamp(newTSize, 0, 2)], "", newBo ? 3 : 1);
+        if (BigButton("MAKE THE TOURNAMENT", { 280, 48 }, free)) online->RoomCreate("tournament", roomNameBuf, newPrivate, sizeOf[std::clamp(newTSize, 0, 2)], "", newBo ? 3 : 1, newHardcore);
     }
     EndCard();
 }

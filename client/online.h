@@ -31,6 +31,7 @@ struct MatchInfo {
     int relayPort = 0;
     std::string relayToken;        // ours
     bool direct = false;
+    bool hardcore = false;         // hardcore mode: no HUD, the game a tenth faster (both games are started with it)
     int rtt = 0;
     // The opponent's connection as their client sees it (sent during the connection check; empty / 0 from older clients):
     // 0 unknown, 1 wired, 2 Wi-Fi; their region (Windows' location setting, e.g. "Sweden").
@@ -43,13 +44,13 @@ struct MatchInfo {
 
 // Friends, rivals, lobbies and tournaments (server/PROTOCOL.md, the last two sections)
 struct Person { std::string name, avatar, status, room; int rating = 0, games = 0, wins = 0, w = 0, l = 0; };
-struct RoomRow { std::string code, name, kind, host, rule; int players = 0, size = 0, bo = 1; bool started = false; };
+struct RoomRow { std::string code, name, kind, host, rule; int players = 0, size = 0, bo = 1; bool started = false, hardcore = false; };
 struct RoomMember { std::string name, avatar; int rating = 0, wins = 0, streak = 0, seed = 0; bool ready = false, here = false, out = false; };
 struct BracketMatch { std::string a, b, winner, state, outcome; int score[2] = { 0, 0 }; bool bye = false; };
 struct RoomView {
     bool in = false;
     std::string code, name, kind, rule, host, last, champion, playing[2];
-    bool priv = false, started = false;
+    bool priv = false, started = false, hardcore = false;
     int size = 0, bo = 1;
     std::vector<RoomMember> members;
     std::vector<std::pair<std::string, std::string>> chat;   // name, text
@@ -130,7 +131,7 @@ public:
     std::string AvatarFile(const std::string& hash) const;
     // lobbies and tournaments
     void Rooms();
-    void RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo);
+    void RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo, bool hardcore = false);
     void RoomJoin(const std::string& code);
     void RoomLeave();
     void RoomReady(bool ready);

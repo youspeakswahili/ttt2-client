@@ -288,11 +288,11 @@ void Online::AnswerChallenge(bool yes)
     });
 }
 void Online::Rooms() { Post([this] { SendJson("{\"t\":\"rooms\"}"); }); }
-void Online::RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo)
+void Online::RoomCreate(const std::string& kind, const std::string& name, bool priv, int size, const std::string& rule, int bo, bool hardcore)
 {
     Post([=, this] {
         SendJson("{\"t\":\"room_create\",\"kind\":" + json::Quote(kind) + ",\"name\":" + json::Quote(name) + ",\"private\":" + (priv ? "true" : "false") +
-                 ",\"size\":" + std::to_string(size) + ",\"rule\":" + json::Quote(rule) + ",\"bo\":" + std::to_string(bo) + "}");
+                 ",\"size\":" + std::to_string(size) + ",\"rule\":" + json::Quote(rule) + ",\"bo\":" + std::to_string(bo) + ",\"hardcore\":" + (hardcore ? "true" : "false") + "}");
     });
 }
 void Online::RoomJoin(const std::string& code) { Post([=, this] { SendJson("{\"t\":\"room_join\",\"code\":" + json::Quote(code) + "}"); }); }
@@ -518,6 +518,7 @@ void Online::Handle(const std::string& text)
         v.match.side = m["side"].Str();
         v.match.opponent = m["opponent"]["name"].Str();
         v.match.opponentRating = m["opponent"]["rating"].Int();
+        v.match.hardcore = m["hardcore"].Bool();
         v.match.peerAddr = m["peer"]["addr"].Str();
         v.match.relayHost = cfg_.host;
         v.match.relayPort = m["relay"]["port"].Int();
@@ -621,7 +622,7 @@ void Online::Handle(const std::string& text)
         for (const json::Value& r : m["rooms"].a) {
             RoomRow row;
             row.code = r["code"].Str(); row.name = r["name"].Str(); row.kind = r["kind"].Str(); row.host = r["host"].Str(); row.rule = r["rule"].Str();
-            row.players = r["players"].Int(); row.size = r["size"].Int(); row.bo = r["bo"].Int(); row.started = r["started"].Bool();
+            row.players = r["players"].Int(); row.size = r["size"].Int(); row.bo = r["bo"].Int(); row.started = r["started"].Bool(); row.hardcore = r["hardcore"].Bool();
             v.rooms.push_back(row);
         }
     } else if (t == "room") {
@@ -630,7 +631,7 @@ void Online::Handle(const std::string& text)
         r.in = true;
         r.code = m["code"].Str(); r.name = m["name"].Str(); r.kind = m["kind"].Str(); r.rule = m["rule"].Str(); r.host = m["host"].Str();
         r.last = m["last"].Str(); r.champion = m["champion"].Str();
-        r.priv = m["private"].Bool(); r.started = m["started"].Bool(); r.size = m["size"].Int(); r.bo = m["bo"].Int();
+        r.priv = m["private"].Bool(); r.started = m["started"].Bool(); r.hardcore = m["hardcore"].Bool(); r.size = m["size"].Int(); r.bo = m["bo"].Int();
         if (m["playing"].a.size() == 2) { r.playing[0] = m["playing"].a[0].Str(); r.playing[1] = m["playing"].a[1].Str(); }
         for (const json::Value& x : m["members"].a) {
             RoomMember mem;

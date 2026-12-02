@@ -599,3 +599,34 @@ func TestOnlyTheSameReleaseIsMatched(t *testing.T) {
 	c.next("proposal")
 	b.expectNothing()
 }
+
+func TestHardcoreIsItsOwnQueue(t *testing.T) {
+	lobby, addr := newTestServer(t)
+	a := register(t, addr, "Hard1")
+	b := register(t, addr, "Soft1")
+	c := register(t, addr, "Hard2")
+	a.send(map[string]any{"t": "queue", "mode": "hardcore"})
+	a.next("queued")
+	b.send(map[string]any{"t": "queue", "mode": "casual"})
+	b.next("queued")
+	lobby.Tick(time.Now())
+	a.expectNothing() // hardcore and casual players are not matched with each other
+	c.send(map[string]any{"t": "queue", "mode": "hardcore"})
+	c.next("queued")
+	lobby.Tick(time.Now())
+	p := a.next("proposal")
+	if p["mode"] != "hardcore" || p["hardcore"] != true {
+		t.Fatalf("%v", p)
+	}
+	match := p["match"].(string)
+	c.next("proposal")
+	a.send(map[string]any{"t": "check", "match": match, "ok": true, "rtt": 30})
+	c.send(map[string]any{"t": "check", "match": match, "ok": true, "rtt": 30})
+	a.next("go")
+	c.next("go")
+	a.send(map[string]any{"t": "result", "match": match, "winner": "me"})
+	c.send(map[string]any{"t": "result", "match": match, "winner": "opponent"})
+	if m := a.next("rated"); m["change"].(float64) != 0 {
+		t.Fatalf("hardcore changed a rating: %v", m)
+	}
+}

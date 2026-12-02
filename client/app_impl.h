@@ -203,7 +203,7 @@ struct App::Impl {
     double socialAskedAt = -100, roomsAskedAt = -100;
     char addNameBuf[32] = {}, codeBuf[8] = {}, roomNameBuf[40] = {}, chatBuf[200] = {};
     int newKind = 0, newSize = 2, newRule = 0, newTSize = 1, newBo = 0;
-    bool newPrivate = false;
+    bool newPrivate = false, newHardcore = false;
     std::string pickedAvatar;
     std::map<std::string, SDL_Texture*> avatarTex;   // by hash; null: not in the cache (yet)
     std::map<std::string, int> avatarTried;

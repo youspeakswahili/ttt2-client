@@ -58,6 +58,7 @@ type Room struct {
 	size           int
 	rule           string // winner, rotate
 	bo             int
+	hardcore       bool // its matches are played in hardcore mode
 	client         string
 	host           *Player
 	members        []*Member // a lobby's line, front first
@@ -109,7 +110,7 @@ func (l *Lobby) roomState(r *Room) map[string]any {
 		chat = []map[string]any{}
 	}
 	st := map[string]any{"t": "room", "id": r.id, "code": r.code, "name": r.name, "kind": r.kind, "private": r.private, "size": r.size,
-		"rule": r.rule, "bo": r.bo, "host": l.store.Snapshot(r.host).Name, "members": members, "playing": r.now, "last": r.last,
+		"rule": r.rule, "bo": r.bo, "hardcore": r.hardcore, "host": l.store.Snapshot(r.host).Name, "members": members, "playing": r.now, "last": r.last,
 		"started": r.started, "champion": r.champion, "chat": chat}
 	if r.kind == "tournament" && r.started {
 		name := func(p *Player) string {
@@ -156,7 +157,7 @@ func (l *Lobby) roomList(s *Session) {
 			continue
 		}
 		rows = append(rows, map[string]any{"code": r.code, "name": r.name, "kind": r.kind, "players": len(r.members), "size": r.size,
-			"host": l.store.Snapshot(r.host).Name, "rule": r.rule, "bo": r.bo, "started": r.started})
+			"host": l.store.Snapshot(r.host).Name, "rule": r.rule, "bo": r.bo, "hardcore": r.hardcore, "started": r.started})
 	}
 	sort.Slice(rows, func(i, j int) bool { return rows[i]["code"].(string) < rows[j]["code"].(string) })
 	s.Send(map[string]any{"t": "rooms", "rooms": rows})
@@ -198,7 +199,7 @@ func (l *Lobby) roomCreate(s *Session, m *inMsg) {
 		return
 	}
 	r := &Room{id: randHex(6), code: l.roomCode(), name: cleanText(m.Name, 32), kind: "lobby", private: m.Private, size: m.Size, rule: m.Rule,
-		bo: m.Bo, client: s.client, host: s.player, failed: map[pairKey]time.Time{}, touched: time.Now()}
+		bo: m.Bo, hardcore: m.Hardcore, client: s.client, host: s.player, failed: map[pairKey]time.Time{}, touched: time.Now()}
 	if m.Kind == "tournament" {
 		r.kind = "tournament"
 		if r.size != 4 && r.size != 8 && r.size != 16 {
@@ -337,7 +338,7 @@ func (l *Lobby) lobbyNext(r *Room, now time.Time) {
 			if _, bad := r.failed[keyOf(a.p.ID, b.p.ID)]; bad {
 				continue
 			}
-			m := l.proposeDirect(sa, sb, "lobby", now)
+			m := l.proposeDirect(sa, sb, "lobby", r.hardcore, now)
 			m.room = r
 			r.match = m
 			r.now = [2]string{a.p.Name, b.p.Name}
@@ -534,7 +535,7 @@ func (l *Lobby) tournamentTick(r *Room, now time.Time) {
 			case outA, late && hb && !ha:
 				tm.winner, tm.outcome = tm.b, "default"
 			case ha && hb && l.free(tm.a) != nil && l.free(tm.b) != nil:
-				m := l.proposeDirect(l.sessions[tm.a.ID], l.sessions[tm.b.ID], "tournament", now)
+				m := l.proposeDirect(l.sessions[tm.a.ID], l.sessions[tm.b.ID], "tournament", r.hardcore, now)
 				m.room = r
 				tm.match = m
 			default:
