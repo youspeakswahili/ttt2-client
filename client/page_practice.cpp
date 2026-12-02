@@ -40,6 +40,7 @@ void App::Impl::PracticeRows(float ctl)
 void App::Impl::PagePractice()
 {
     PageHeader("PRACTICE", "Straight into the game's practice mode with the characters you pick here.");
+    ClipPanel();   // (a clip being chosen or written: first, above everything)
     BeginCard("practice");
     PracticeRows(440);
     Gap(12);
@@ -48,7 +49,7 @@ void App::Impl::PagePractice()
     if (!launchNote.empty()) Small(col::amber, launchNote.c_str());
     EndCard();
     Gap();
-    BeginCard("replays", 0, "Replays", "Every online fight is saved. The newest 50 are kept; star one to keep it for good.");
+    BeginCard("replays", 0, "Replays", "Every online fight is saved. The newest 50 are kept; star one to keep it for good. Clip: an MP4 of any part of one.");
     ReplaysList(15);
     EndCard();
 }
@@ -109,6 +110,8 @@ void App::Impl::ReplaysList(int max)
         if (list.size() > 60) list.resize(60);
     }
     if (list.empty()) Small(col::dim, "Your online fights show up here after you play them.");
+    if (std::getenv("TTT2_FAKE_CLIP") && clipFor.empty() && !list.empty())   // (UI checks: the clip panel open on the newest replay)
+        OpenClipPanel(list[0].path, (list[0].p1.empty() ? std::string("Player 1") : list[0].p1) + " vs " + (list[0].p2.empty() ? std::string("Player 2") : list[0].p2));
     int shown = 0;
     for (size_t i = 0; i < list.size() && shown < max; ++i, ++shown) {
         const ReplayInfo& r = list[i];
@@ -118,8 +121,10 @@ void App::Impl::ReplaysList(int max)
         Text(F.bold, 14.f, r.fav ? col::accent : col::text, (std::string(r.fav ? "* " : "") + who).c_str());
         ImGui::SameLine(0, 12);
         Text(F.body, 13.f, col::dim, r.date.c_str());
-        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 290);
+        ImGui::SameLine(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - 388);
         if (Button("Watch", { 90, 28 }, installed && !gameRunning)) StartReplay(r.path);
+        ImGui::SameLine(0, 8);
+        if (Button("Clip", { 90, 28 }, installed && !clipRunning)) { OpenClipPanel(r.path, who); page = PRACTICE; }
         ImGui::SameLine(0, 8);
         if (Button(r.fav ? "Unstar" : "Star", { 90, 28 })) {
             const size_t slash = r.path.find_last_of("/\\");

@@ -68,6 +68,19 @@ std::string JoinPath(const std::string& a, const std::string& b)
 }
 std::string ClientDataDir() { const std::string d = JoinPath(Env(L"LOCALAPPDATA"), "TTT2Client"); MakeDirs(d); return d; }
 std::string GameDataDir() { return JoinPath(Env(L"LOCALAPPDATA"), "TTT2Recomp"); }
+std::string VideosDir()
+{
+    std::string d;
+    PWSTR p = nullptr;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Videos, KF_FLAG_CREATE, nullptr, &p)) && p) {
+        const int n = WideCharToMultiByte(CP_UTF8, 0, p, -1, nullptr, 0, nullptr, nullptr);
+        d.resize(size_t(n > 0 ? n - 1 : 0));
+        if (n > 1) WideCharToMultiByte(CP_UTF8, 0, p, -1, d.data(), n, nullptr, nullptr);
+    }
+    if (p) CoTaskMemFree(p);
+    if (d.empty()) d = JoinPath(Env(L"USERPROFILE"), "Videos");
+    return d;
+}
 std::string TempDir() { const std::string d = JoinPath(Env(L"TEMP"), "TTT2Client"); MakeDirs(d); return d; }
 std::string DefaultInstallDir() { return "C:\\Games\\TTT2"; }
 std::string ExeDir()

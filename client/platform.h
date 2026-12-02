@@ -12,6 +12,7 @@ namespace ttt2 { struct SharedPads; }
 namespace plat {
 
 // Folders (UTF-8)
+std::string VideosDir();               // the user's Videos folder
 std::string ClientDataDir();           // %LOCALAPPDATA%\TTT2Client (created)
 std::string GameDataDir();             // %LOCALAPPDATA%\TTT2Recomp (the port's saves and settings.ini)
 std::string ExeDir();                  // the client's own folder

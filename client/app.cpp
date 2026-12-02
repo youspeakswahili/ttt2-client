@@ -417,6 +417,7 @@ void App::Impl::Frame()
     SyncDeviceHold();
     TickMatch();
     TickAccept();
+    TickClip();
     if (keyListen && page != SETTINGS) StopKeyListen();
     PollKeyListen();
     if (liveDirty && now - liveWrittenAt > 0.1) WriteLive();   // a volume being dragged: the game follows it live

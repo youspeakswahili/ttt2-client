@@ -3,6 +3,7 @@
 #include "platform.h"
 #include "../common/input_config.h"
 #include <cstdlib>
+#include <filesystem>
 #include <cstring>
 #include <SDL3/SDL.h>
 #include <fstream>
@@ -14,6 +15,7 @@ namespace plat {
 std::string JoinPath(const std::string& a, const std::string& b) { return a.empty() ? b : a.back() == '/' ? a + b : a + "/" + b; }
 static std::string Base() { const char* h = std::getenv("TTT2_FAKE_HOME"); std::string d = h ? h : "/tmp/ttt2-client-home"; mkdir(d.c_str(), 0755); return d; }
 std::string ClientDataDir() { std::string d = JoinPath(Base(), "TTT2Client"); mkdir(d.c_str(), 0755); return d; }
+std::string VideosDir() { std::string d = JoinPath(Base(), "Videos"); mkdir(d.c_str(), 0755); return d; }
 std::string GameDataDir() { std::string d = JoinPath(Base(), "TTT2Recomp"); mkdir(d.c_str(), 0755); return d; }
 std::string ExeDir() { return "."; }
 std::string TempDir() { return "/tmp"; }
@@ -29,7 +31,14 @@ bool WriteBinary(const std::string& p, const std::string& d) { std::ofstream f(p
 bool MoveFileReplace(const std::string& from, const std::string& to) { return std::rename(from.c_str(), to.c_str()) == 0; }
 bool DeleteFileAt(const std::string& p) { return std::remove(p.c_str()) == 0; }
 void MakeDir(const std::string& d) { mkdir(d.c_str(), 0755); }
-std::vector<std::string> ListFilesRecursive(const std::string&) { return {}; }
+std::vector<std::string> ListFilesRecursive(const std::string& dir)
+{
+    std::vector<std::string> out;
+    std::error_code ec;
+    for (auto it = std::filesystem::recursive_directory_iterator(dir, ec); !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+        if (it->is_regular_file(ec)) out.push_back(it->path().string());
+    return out;
+}
 bool Relaunch(const std::string&) { return false; }
 static bool g_second = false;
 bool SecondPlayer() { return g_second; }

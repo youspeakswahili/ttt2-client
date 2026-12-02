@@ -198,6 +198,17 @@ struct App::Impl {
     void PracticeRows(float ctl);
     void ReplaysList(int max);
     void OnlineSummary();
+    // a clip of a replay (page_clip.cpp)
+    struct ClipPlan { int w = 0, h = 0, kbps = 0, audioKbps = 192, codec = 0; float megabytes = 0; bool tooLong = false; std::string label; };
+    std::string clipFor, clipTitle, clipOut, clipProgress, clipState, clipError, clipCodec;
+    float clipSecs = 0, clipFrom = 0, clipTo = 0;
+    int clipPreset = 1, clipShare = 0, clipFrames = 0, clipTotal = 0;
+    bool clipHud = true, clipRunning = false;
+    ClipPlan PlanClip() const;
+    void OpenClipPanel(const std::string& replay, const std::string& title);
+    void StartClip();
+    void TickClip();
+    void ClipPanel();
     // ONLINE's other tabs (page_social.cpp): lobbies, tournaments, friends, rivals, pictures
     int onlineTab = 0;
     double socialAskedAt = -100, roomsAskedAt = -100;
