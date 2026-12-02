@@ -101,6 +101,12 @@ void App::Impl::CheckBuild()
 {
     // the game is built on this PC; outdated = this client's own code differs from what it was linked with
     buildOutdated = installed && !gamebuild::KitStamp().empty() && gamebuild::KitStamp() != gamebuild::InstalledStamp(installDir);
+    // ...or the shaders were prepared for the other renderer: the player changed Renderer or Resolution in SETTINGS
+    // since (the shaders are made for a renderer; met unprepared, each is built in the middle of a match - 126 of them
+    // in the first four games, MEASURED 2026-12-03 with the test kit). The same update run prepares them again.
+    // (no record: an install from before 0.5.30 - its update run writes one)
+    const std::string prepared = client.Get("build", "renderer", "");
+    if (installed && !prepared.empty() && prepared != RendererNow()) buildOutdated = true;
 }
 void App::Impl::UpdateBuild()
 {
@@ -108,6 +114,8 @@ void App::Impl::UpdateBuild()
     r.dest = installDir;
     r.onlyLayer = true;
     r.prepareEnv = PrepareEnv(installDir);
+    client.Set("build", "renderer", RendererNow());   // (what the shaders are prepared for: CheckBuild)
+    SaveClient();
     builder.Start(r);
 }
 void App::Impl::Pick(std::string* target, bool folder, bool isoFilter)

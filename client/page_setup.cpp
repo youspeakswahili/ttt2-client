@@ -60,6 +60,7 @@ void App::Impl::PageSetup()
     const bool ready = ((!iso.empty() && !tu.empty()) || Builder::Extracted(dest)) && !dest.empty() && !busy && !gameRunning;
     if (BigButton(busy ? "BUILDING..." : installed ? "BUILD AGAIN" : "BUILD THE GAME", { 300, 54 }, ready)) {
         BuildRequest r{ iso, tu, dest, {}, false, PrepareEnv(dest) };
+        client.Set("build", "renderer", RendererNow());   // (what the shaders are prepared for: CheckBuild)
         SaveClient();
         builder.Start(r);
     }

@@ -99,6 +99,7 @@ struct App::Impl {
     bool BringBuild(std::string& note);   // the client's game build into the install before a start
     Env CommonEnv();
     Env GraphicsEnv();
+    std::string RendererNow();                 // "rov" or "rtv": what the game is started with (the setting, Auto resolved)
     static bool FastRendererFits(int scale);   // Auto's renderer: Fast's render targets fit this PC's card at this scale
     bool Launch(Env env, uintptr_t& proc, std::string& note);
     Env PrepareEnv(const std::string& dir);   // the run that prepares the shaders after a build (builder.cpp)

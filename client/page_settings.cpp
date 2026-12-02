@@ -137,6 +137,16 @@ void App::Impl::PageSettings()
             RowLabel("Renderer", rendererText.c_str(), kCtl);
         }
         seg("Graphics", "Path", 0, rpn, 3);
+        {
+            // the renderer in use changed (this row, or Resolution under Auto): its shaders are prepared now, in the
+            // background, not at the next PLAY or a found match
+            static std::string rendererWas = RendererNow();
+            if (const std::string now = RendererNow(); now != rendererWas) {
+                rendererWas = now;
+                CheckBuild();
+                if (buildOutdated && !gameRunning && !builder.Running()) UpdateBuild();
+            }
+        }
         Divider();
         static const char* aan[] = { "Off", "FXAA", "FXAA extreme" };
         RowLabel("Anti-aliasing", "Smooths jagged edges.", kCtl);
