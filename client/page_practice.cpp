@@ -30,6 +30,13 @@ void App::Impl::PracticeRows(float ctl)
         ImGui::EndCombo();
     }
     ImGui::PopFont();
+    Divider();
+    RowLabel("Frame info", "A box under each health bar with the last attack's startup, frame advantage, type and damage.", ctl);
+    {
+        bool frames = client.GetInt("practice", "frameinfo", 1) != 0;
+        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - 54);
+        if (Toggle("practiceframes", &frames)) { client.SetInt("practice", "frameinfo", frames ? 1 : 0); SaveClient(); }
+    }
     if (kHardcoreShown) {
         Divider();
         RowLabel("Hardcore", "As ONLINE's hardcore mode: no HUD, and the game a tenth faster. To get used to it.", ctl);

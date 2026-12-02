@@ -172,7 +172,8 @@ void App::Impl::StartPractice()
     Env env = CommonEnv();
     env.insert(env.end(), { { "TTT2_BOOT", "practice" },   // the game walks its character select to these picks
                             { "TTT2_FIGHTERS", std::to_string(a) + "," + std::to_string(b) + "," + std::to_string(c) + "," + std::to_string(d) },
-                            { "TTT2_STAGE", std::to_string(client.GetInt("practice", "stage", -1)) } });
+                            { "TTT2_STAGE", std::to_string(client.GetInt("practice", "stage", -1)) },
+                            { "TTT2_FRAME_INFO", client.GetInt("practice", "frameinfo", 1) ? "1" : "0" } });
     if (kHardcoreShown && client.GetInt("practice", "hardcore", 0)) env.push_back({ "TTT2_HARDCORE", "1" });   // to get used to it
     Launch(env, gameProc, launchNote);
 }
