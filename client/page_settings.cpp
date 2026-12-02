@@ -126,9 +126,16 @@ void App::Impl::PageSettings()
         seg("Graphics", "Fps", 0, fpsn, 5);
         Divider();
         static const char* rpn[] = { "Auto", "Fast", "Accurate" };
-        RowLabel("Renderer", "How the console's picture memory is done. Auto and Fast: a full picture for every target - 1440p needs "
-                 "~4 GB of free video memory, 4K ~14 GB. Accurate: one small buffer that fits any card. Either way a shader is built the first "
-                 "time it is met and kept on this PC, so later matches have it.", kCtl);
+        {
+            // (what Auto comes to on this PC at the chosen resolution, said in the row)
+            const int scaleNow = std::clamp(game.GetInt("Graphics", "Scale", 2), 1, 3);
+            static std::string rendererText;
+            rendererText = std::string("How the console's picture memory is done. Fast: a full picture for every target - about 8 GB of video "
+                                       "memory at 1440p, 18 GB at 4K. Accurate: one small buffer that fits any card. Auto picks Fast where it "
+                                       "fits your card and Accurate where it does not: ") +
+                           (FastRendererFits(scaleNow) ? "Fast" : "Accurate") + " on this PC at this resolution.";
+            RowLabel("Renderer", rendererText.c_str(), kCtl);
+        }
         seg("Graphics", "Path", 0, rpn, 3);
         Divider();
         static const char* aan[] = { "Off", "FXAA", "FXAA extreme" };

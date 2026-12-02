@@ -90,18 +90,33 @@ Env App::Impl::CommonEnv()
 
 // The Graphics settings as the game build's own setting names (REX_ + the name, dots as underscores). The frame rate is
 // not here: the game is locked at 60, as it was made.
+
+// Auto's choice of renderer: Fast where its render targets fit the card with room to spare, Accurate where they do not.
+// Until 0.5.29 Auto was always Fast: on a 10 GB card at 1440p the render targets filled video memory half a minute
+// into every match, the driver paged and the game's trim freed 7 GB at once - frames of 100-570 ms around each, 8
+// times in 11 minutes (MEASURED 2026-12-02, a player's log on an RTX 3080), felt by both players of the match. Fast
+// needs about 2 GB of render targets times the scale squared, and 1.5 GB for the rest; it is given a card of which
+// that is no more than 70% (other programs hold video memory too). At 720p Auto stays Fast as it was: no card that
+// small has been measured on either path. A card whose memory is not known: Fast, as before.
+bool App::Impl::FastRendererFits(int scale)
+{
+    if (scale <= 1) return true;
+    const int card = plat::VideoMemoryMB();
+    if (card <= 0) return true;
+    const int need = 2000 * scale * scale + 1500;
+    return need * 10 <= card * 7;
+}
+
 Env App::Impl::GraphicsEnv()
 {
     int scale = std::clamp(game.GetInt("Graphics", "Scale", 2), 1, 3);
-    // How the console's 10 MB of on-chip picture memory (EDRAM) is done. "rtv": a real render target for every place,
-    // pitch and format the game draws to, never freed - at 1440p ~4 GB of them (MEASURED 2026-11-30, a friend's RTX 3080
-    // with other programs holding half its memory: thrown away and remade 9 times in 90 s, the game at 30-45 fps).
-    // "rov": the EDRAM as one buffer the shaders write in order (rasterizer ordered views): 40 MB at 1440p, 90 MB at 4K,
-    // whatever the card has free. Auto: rov from 1440p up, rtv at 720p ([Graphics] Path 1 rtv, 2 rov)
+    // How the console's 10 MB of on-chip picture memory (EDRAM) is done. "rtv" (Fast): a real render target for every
+    // place, pitch and format the game draws to - some 160 over a match, and the game comes back to all of them: 1.9 GB
+    // at 720p, 6.4-8.2 GB at 1440p (MEASURED 2026-12-02, the test kit and a player's log). "rov" (Accurate): the EDRAM
+    // as one buffer the shaders write in order (rasterizer ordered views): 40 MB at 1440p, 90 MB at 4K, whatever the
+    // card has. ([Graphics] Path 0 auto, 1 rtv, 2 rov)
     const int path = std::clamp(game.GetInt("Graphics", "Path", 0), 0, 2);
-    // Auto: rtv - rov met every pipeline new in the first fights (MEASURED 2026-11-30: 2 s stalls in the first 20 s
-    // of a match, 35 steps a second); since 0.5.24 both have their pipelines prepared at install (pipelines.lst)
-    const bool rov = path == 2;
+    const bool rov = path == 2 || (path == 0 && !FastRendererFits(scale));
     // (the resolution is always the one chosen: never lowered behind the player's back)
     const int aa = std::clamp(game.GetInt("Graphics", "AA", 1), 0, 2);
     const int aniso = std::clamp(game.GetInt("Graphics", "Aniso", 4), -1, 5);
