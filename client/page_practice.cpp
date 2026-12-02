@@ -110,8 +110,10 @@ void App::Impl::ReplaysList(int max)
         if (list.size() > 60) list.resize(60);
     }
     if (list.empty()) Small(col::dim, "Your online fights show up here after you play them.");
-    if (std::getenv("TTT2_FAKE_CLIP") && clipFor.empty() && !list.empty())   // (UI checks: the clip panel open on the newest replay)
+    if (const char* fake = std::getenv("TTT2_FAKE_CLIP"); fake && clipFor.empty() && !list.empty()) {   // (UI checks: the clip panel open on the newest replay; "32": 4K, fit a size)
         OpenClipPanel(list[0].path, (list[0].p1.empty() ? std::string("Player 1") : list[0].p1) + " vs " + (list[0].p2.empty() ? std::string("Player 2") : list[0].p2));
+        if (fake[0] >= '0' && fake[0] <= '3' && fake[1] >= '0' && fake[1] <= '2') { clipRes = fake[0] - '0'; clipPreset = fake[1] - '0'; }
+    }
     int shown = 0;
     for (size_t i = 0; i < list.size() && shown < max; ++i, ++shown) {
         const ReplayInfo& r = list[i];

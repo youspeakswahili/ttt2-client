@@ -199,10 +199,10 @@ struct App::Impl {
     void ReplaysList(int max);
     void OnlineSummary();
     // a clip of a replay (page_clip.cpp)
-    struct ClipPlan { int w = 0, h = 0, kbps = 0, audioKbps = 192, codec = 0; float megabytes = 0; bool tooLong = false; std::string label; };
+    struct ClipPlan { int w = 0, h = 0, scale = 2, kbps = 0, audioKbps = 192, codec = 0; float megabytes = 0; bool tooLong = false; std::string label, drawn; };
     std::string clipFor, clipTitle, clipOut, clipProgress, clipState, clipError, clipCodec;
     float clipSecs = 0, clipFrom = 0, clipTo = 0;
-    int clipPreset = 1, clipShare = 0, clipFrames = 0, clipTotal = 0;
+    int clipRes = 1, clipPreset = 1, clipShare = 1, clipFrames = 0, clipTotal = 0;   // 720p/1080p/1440p/4K; Best/High/Fit a size; 10/25/50/100 MB
     bool clipHud = true, clipRunning = false;
     ClipPlan PlanClip() const;
     void OpenClipPanel(const std::string& replay, const std::string& title);
