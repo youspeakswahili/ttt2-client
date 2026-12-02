@@ -144,3 +144,10 @@ The whole `room` state is sent to every member whenever anything in it changes. 
   due, or lets three proposals run out, loses it; no connection or no agreed result twice: the higher seed goes through.
 * A player who loses their connection keeps their place in a tournament (and in a lobby while their match is on) and
   comes back with `room_join`. A room nobody touched for 30 minutes is closed.
+
+## Hardcore mode
+
+`{"t":"queue","mode":"hardcore",...}` is a queue of its own (unrated; hardcore players only meet each other), and
+`room_create` takes `"hardcore":true` for a lobby or a tournament. Every `proposal` says `"hardcore":true|false`: the
+client starts the game with it (no HUD, the game's clock a tenth faster - both games must agree, so the server says it
+to both).
