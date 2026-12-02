@@ -42,6 +42,9 @@ type Session struct {
 	closed   bool
 	queue    *QueueEntry
 	match    *Match
+	room     *Room     // the lobby or tournament they are in (rooms.go)
+	social   bool      // asked for their friends list: told when it changes
+	lastChat time.Time
 }
 
 type QueueEntry struct {
@@ -73,6 +76,10 @@ type Match struct {
 	left     [2]time.Time
 	rtt      int
 	direct   bool
+	// a match that did not come from the queue (a challenge, a lobby's, a tournament's): nobody goes back to the
+	// queue when its proposal falls through
+	noQueue bool
+	room    *Room
 }
 
 type pairKey struct{ a, b string }
@@ -92,10 +99,13 @@ type Lobby struct {
 	queue    []*QueueEntry
 	matches  map[string]*Match
 	failed   map[pairKey]time.Time
+	rooms      map[string]*Room
+	challenges map[pairKey]time.Time // {from, to}: when it was made
 }
 
 func NewLobby(store *Store, udp *UDPServer) *Lobby {
-	return &Lobby{store: store, udp: udp, sessions: map[string]*Session{}, matches: map[string]*Match{}, failed: map[pairKey]time.Time{}}
+	return &Lobby{store: store, udp: udp, sessions: map[string]*Session{}, matches: map[string]*Match{}, failed: map[pairKey]time.Time{},
+		rooms: map[string]*Room{}, challenges: map[pairKey]time.Time{}}
 }
 
 // ------------------------------------------------------------------ sending
@@ -162,6 +172,17 @@ type inMsg struct {
 	Port    int     `json:"port"`
 	Winner  string  `json:"winner"`
 	Fights  []Fight `json:"fights"`
+	// friends, rivals, pictures (social.go) and rooms (rooms.go)
+	Op      string `json:"op"`
+	Data    string `json:"data"`
+	Text    string `json:"text"`
+	Code    string `json:"code"`
+	Kind    string `json:"kind"`
+	Rule    string `json:"rule"`
+	Size    int    `json:"size"`
+	Bo      int    `json:"bo"`
+	Private bool   `json:"private"`
+	Ready   bool   `json:"ready"`
 }
 
 // Serve runs one client connection until it closes.
@@ -234,6 +255,7 @@ func (l *Lobby) Serve(c *wsConn, remote string) {
 	}
 	s.Send(welcome)
 	l.reattach(s)
+	l.tellFriends(p)
 	l.mu.Unlock()
 	log.Printf("%s signed in (%s)", snap.Name, remote)
 
@@ -259,6 +281,10 @@ func (l *Lobby) handle(s *Session, m *inMsg) {
 	case "queue":
 		if s.match != nil {
 			s.sendError("busy", "you are in a match")
+			return
+		}
+		if s.room != nil {
+			s.sendError("busy", "leave your lobby first")
 			return
 		}
 		if m.Mode != "ranked" && m.Mode != "casual" {
@@ -308,6 +334,10 @@ func (l *Lobby) handle(s *Session, m *inMsg) {
 		default:
 			s.sendError("name_taken", err.Error())
 		}
+	default:
+		if !l.handleSocial(s, m) {
+			l.handleRooms(s, m)
+		}
 	}
 }
 
@@ -331,6 +361,8 @@ func (l *Lobby) disconnect(s *Session) {
 	delete(l.sessions, s.player.ID)
 	l.udp.RemovePlayer(s.udpToken)
 	l.unqueue(s)
+	defer l.tellFriends(s.player)
+	defer l.roomDisconnect(s)
 	if m := s.match; m != nil {
 		slot := m.slotOf(s.player)
 		m.sessions[slot] = nil
@@ -399,6 +431,7 @@ func (l *Lobby) Tick(now time.Time) {
 			delete(l.failed, k)
 		}
 	}
+	l.roomsTick(now)
 	// oldest first; each finds its closest-rated compatible partner
 	sort.SliceStable(l.queue, func(i, j int) bool { return l.queue[i].since.Before(l.queue[j].since) })
 	taken := map[*QueueEntry]bool{}
@@ -468,7 +501,16 @@ func (l *Lobby) Tick(now time.Time) {
 	}
 }
 
-func (l *Lobby) propose(a, b *QueueEntry, now time.Time) {
+// proposeDirect: a match between two players who are not in the queue (a challenge, a room's); a stands on the 1P side.
+func (l *Lobby) proposeDirect(a, b *Session, mode string, now time.Time) *Match {
+	ea := &QueueEntry{s: a, mode: mode, side: "p1", maxPing: 400, since: now}
+	eb := &QueueEntry{s: b, mode: mode, side: "p2", maxPing: 400, since: now}
+	m := l.propose(ea, eb, now)
+	m.noQueue = true
+	return m
+}
+
+func (l *Lobby) propose(a, b *QueueEntry, now time.Time) *Match {
 	p1, p2 := assignSides(a, b)
 	m := &Match{id: randHex(8), mode: a.mode, state: "proposal", created: now,
 		players: [2]*Player{p1.s.player, p2.s.player}, sessions: [2]*Session{p1.s, p2.s}, entries: [2]QueueEntry{*p1, *p2}}
@@ -488,6 +530,7 @@ func (l *Lobby) propose(a, b *QueueEntry, now time.Time) {
 		})
 	}
 	log.Printf("proposal %s: %s (1P) vs %s (2P), %s", m.id, m.players[0].Name, m.players[1].Name, m.mode)
+	return m
 }
 
 func (l *Lobby) onCheck(s *Session, msg *inMsg) {
@@ -528,7 +571,7 @@ func (l *Lobby) cancel(m *Match, reason string, drop int) {
 	l.udp.CloseRelay(m.relay[0], m.relay[1], m.id)
 	// the pair is kept apart for a while only when their connection let them down; a decline, a missed accept or a
 	// cancel is no reason the two can't be matched again straight away (with two people online that was a long wait)
-	if reason == "check_failed" || reason == "too_far" {
+	if (reason == "check_failed" || reason == "too_far") && !m.noQueue {
 		l.failed[keyOf(m.players[0].ID, m.players[1].ID)] = time.Now()
 	}
 	for i, s := range m.sessions {
@@ -537,7 +580,7 @@ func (l *Lobby) cancel(m *Match, reason string, drop int) {
 		}
 		s.match = nil
 		s.Send(map[string]any{"t": "cancelled", "match": m.id, "reason": reason})
-		if i == drop {
+		if i == drop || m.noQueue {
 			continue
 		}
 		e := m.entries[i]
@@ -545,6 +588,9 @@ func (l *Lobby) cancel(m *Match, reason string, drop int) {
 		s.queue = &e
 		l.queue = append(l.queue, s.queue)
 		s.Send(map[string]any{"t": "queued", "mode": e.mode, "side": e.side})
+	}
+	if m.room != nil {
+		l.roomMatchOver(m, "", reason, true, drop)
 	}
 }
 
@@ -645,6 +691,13 @@ func (l *Lobby) finish(m *Match, winnerID, outcome string) {
 		log.Printf("match %s: %d fight(s) for the ranks (%s)", m.id, len(fights), how)
 	}
 	l.store.AppendMatch(rec)
+	if winnerID != "" { // every match with a winner counts in the two players' record against each other
+		w := 0
+		if m.players[1].ID == winnerID {
+			w = 1
+		}
+		l.store.NoteVersus(m.players[w], m.players[1-w])
+	}
 	for i, s := range m.sessions {
 		if s == nil {
 			continue
@@ -655,6 +708,9 @@ func (l *Lobby) finish(m *Match, winnerID, outcome string) {
 			"side": i, "ranks": ranks[i], "chars": l.store.CharsOf(m.players[i])})
 	}
 	log.Printf("match %s: %s", m.id, outcome)
+	if m.room != nil {
+		l.roomMatchOver(m, winnerID, outcome, false, -1)
+	}
 }
 
 // Stats to everyone, every few seconds.

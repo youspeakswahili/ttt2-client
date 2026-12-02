@@ -29,6 +29,19 @@ type Player struct {
 	LastSeen  time.Time `json:"lastSeen"`
 	// the game's ranks, one per character (award.go): only the server changes them
 	Chars []Fighter `json:"chars,omitempty"`
+	// friends, rivals and the record against everyone played (social.go)
+	Friends  []string       `json:"friends,omitempty"`  // player ids, both ways
+	Requests []string       `json:"requests,omitempty"` // who asked to be this player's friend
+	Rivals   []string       `json:"rivals,omitempty"`   // one way: this player's own list
+	Versus   map[string]*VS `json:"versus,omitempty"`   // by opponent id
+	Avatar   string         `json:"avatar,omitempty"`   // the picture's hash ("" none); the picture is avatars/<id>
+}
+
+// VS is one player's record against another: every finished match with a winner, ranked or not.
+type VS struct {
+	Wins   int       `json:"w"`
+	Losses int       `json:"l"`
+	Last   time.Time `json:"last"`
 }
 
 type MatchRecord struct {
@@ -223,7 +236,18 @@ func (s *Store) Flush() error {
 	}
 	list := make([]*Player, 0, len(s.byID))
 	for _, p := range s.byID {
-		c := *p
+		c := *p // (its lists and its record copied too: they change while this is written out)
+		c.Chars = append([]Fighter(nil), p.Chars...)
+		c.Friends = append([]string(nil), p.Friends...)
+		c.Requests = append([]string(nil), p.Requests...)
+		c.Rivals = append([]string(nil), p.Rivals...)
+		if p.Versus != nil {
+			c.Versus = make(map[string]*VS, len(p.Versus))
+			for id, v := range p.Versus {
+				x := *v
+				c.Versus[id] = &x
+			}
+		}
 		list = append(list, &c)
 	}
 	s.dirty = false

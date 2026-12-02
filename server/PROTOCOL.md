@@ -90,3 +90,57 @@ address to hand to their opponent.
 After a match both clients send `result`. Ranked ratings change (Elo, K = 40 for a player's first 20
 games, then 24) when both reports agree. If they disagree nothing changes and the match is logged as
 disputed. If one player disconnects without reporting, the report of the one who stayed counts after 2 minutes.
+
+## Friends, rivals, profile pictures, challenges (social.go)
+
+```
+C: {"t":"social"}                                   ask for the lists (and be told when they change)
+C: {"t":"friend","op":"add"|"accept"|"decline"|"remove"|"cancel","name":"X"}
+C: {"t":"rival","op":"add"|"remove","name":"X"}     one way, no yes needed
+C: {"t":"profile","name":"X"}
+C: {"t":"avatar_set","data":"<base64>"}             "" takes the picture away
+C: {"t":"avatar","name":"X"}
+C: {"t":"challenge","name":"X"}                     friends only, both free and on the same client version
+C: {"t":"challenge_answer","name":"X","ok":true}    X: the challenger
+S: {"t":"social","friends":[row],"requests":[row],"sent":["name"],"rivals":[row],"suggested":[row],"avatar":"<hash>"}
+   row: {"name","rating","games","wins","avatar","status":"offline"|"online"|"queued"|"playing"|"lobby","w":3,"l":1,"room":"CODE"}
+        (w/l: the asker's record against that player; room: their public lobby's code)
+S: {"t":"profile", ...row, "friend":true,"rival":false,"chars":[...]}
+S: {"t":"avatar_set","hash":"<hash>"}   {"t":"avatar","name":"X","hash":"<hash>","data":"<base64>"}
+S: {"t":"challenged","name":"X","rating":1500,"seconds":30}   {"t":"challenge_sent","name":"X"}   {"t":"challenge_declined","name":"X"}
+```
+
+A picture is 96x96 pixels, 3 bytes each (R, G, B), top row first, deflated (zlib) and base64-coded. The server parses
+no image format: it inflates at most 27,649 bytes and takes exactly 27,648. The hash names the picture a client has cached.
+
+A challenge that is accepted becomes a `proposal` (mode `friendly`, the challenger on the 1P side, unrated).
+Every finished match with a winner, whatever its mode, counts in the two players' record against each other.
+Errors: `no_such_player`, `list_full`, `not_friends`, `not_free`, `other_version`, `expired`, `bad_picture`.
+
+## Lobbies and tournaments (rooms.go)
+
+```
+C: {"t":"rooms"}                                    the public rooms of this client version
+C: {"t":"room_create","kind":"lobby"|"tournament","name":"...","private":false,"size":8,"rule":"winner"|"rotate","bo":1|3}
+C: {"t":"room_join","code":"ABCDE"}   {"t":"room_leave"}   {"t":"room_ready","ready":true}
+C: {"t":"room_kick","name":"X"}       (host)       {"t":"room_start"}  (a tournament's host, 3 players or more)
+C: {"t":"room_chat","text":"..."}                  200 characters, the last 30 lines are kept
+S: {"t":"rooms","rooms":[{"code","name","kind","players","size","host","rule","bo","started"}]}
+S: {"t":"room","id","code","name","kind","private","size","rule","bo","host","members":[{"name","rating","avatar","ready","wins","streak","here","seed","out"}],
+    "playing":["A","B"],"last":"A beat B","started":false,"champion":"","chat":[{"name","text"}],
+    "rounds":[[{"a","b","winner","score":[1,0],"state":"waiting"|"ready"|"playing"|"done","bye":false,"outcome":""}]]}
+S: {"t":"room_left","code":"ABCDE","reason":"closed"}
+```
+
+The whole `room` state is sent to every member whenever anything in it changes. A room's matches arrive as ordinary
+`proposal`s (mode `lobby` or `tournament`, unrated) and end with ordinary `result`s.
+
+* **Lobby** (2-8 players): the first two in the line who are ready play. `winner`: the winner stays at the front, the
+  loser goes to the back. `rotate`: both go to the back. A player who does not answer a proposal is set not ready and
+  moved to the back; two whose PCs cannot connect are kept apart for 2 minutes.
+* **Tournament** (4, 8 or 16 places; 3 players or more): single elimination, seeded by rating when the host starts it,
+  byes for the top seeds. Every match that can be played is started. `bo` 3: the fights of a session count in order
+  until someone has two; an undecided series is started again. A player who is not there 90 s after their match was
+  due, or lets three proposals run out, loses it; no connection or no agreed result twice: the higher seed goes through.
+* A player who loses their connection keeps their place in a tournament (and in a lobby while their match is on) and
+  comes back with `room_join`. A room nobody touched for 30 minutes is closed.
