@@ -157,7 +157,7 @@ void App::Impl::TickClip()
         clipRunning = false;
         if (clipState != "done" && clipState != "failed") { clipState = "failed"; if (clipError.empty()) clipError = "The game was closed before the clip was finished."; }
         if (clipState == "done") Note("Clip written.");
-        else plat::DeleteFileAt(clipOut);   // (a file that was not finished does not play: not left among the clips)
+        else { plat::DeleteFileAt(clipOut); plat::DeleteFileAt(clipOut + ".part"); }   // (a file that was not finished does not play: not left among the clips)
     }
 }
 
