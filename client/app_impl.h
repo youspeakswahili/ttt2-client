@@ -129,6 +129,10 @@ struct App::Impl {
     // ------------------------------------------------------------ online (game.cpp, page_online.cpp)
     std::unique_ptr<Online> online;
     int qMode = 0, qSide = 0, qPing = 2;
+    // Hardcore mode (no HUD, the game a tenth faster) is built - the queue, the lobby and tournament option, the
+    // practice switch, the server's side, the game's - and not offered yet: it has not been played on players' PCs.
+    // true: its rows are shown again; nothing else has to change.
+    static constexpr bool kHardcoreShown = false;
     static constexpr int kPings[5] = { 60, 90, 120, 150, 200 };
     char nameBuf[32] = {};
     char renameBuf[32] = {};

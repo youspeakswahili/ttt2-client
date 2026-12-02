@@ -156,7 +156,8 @@ void App::Impl::PageOnline()
         static const char* pings[] = { "60 ms", "90 ms", "120 ms", "150 ms", "200 ms" };
         RowLabel("Mode", qMode == 2 ? "Hardcore: no health bars, no timer, no names - and the game runs a tenth faster. Unrated, for people who think they know this game."
                                     : "Ranked changes your rating and your characters' ranks. Casual doesn't.", ctl);
-        if (Segmented("mode", &qMode, modes, 3, ctl)) SaveQueuePrefs();
+        if (!kHardcoreShown && qMode > 1) qMode = 1;
+        if (Segmented("mode", &qMode, modes, kHardcoreShown ? 3 : 2, ctl)) SaveQueuePrefs();
         Divider();
         RowLabel("Side", "A locked side is guaranteed: you are never matched with someone who locked the same one.", ctl);
         if (Segmented("side", &qSide, sides, 3, ctl)) SaveQueuePrefs();
