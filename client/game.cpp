@@ -424,15 +424,16 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     if (solo) c2 = c1;
     for (int tries = 0; (c2 == roster::kRandom || (!solo && c2 == c1)) && tries < 50; ++tries) c2 = RandomCharacter();
     matchTeam = solo ? std::string(roster::CharacterName(c1)) : std::string(roster::CharacterName(c1)) + " and " + roster::CharacterName(c2);
-    // Ranked: the game's own ranked match - its RANKED MATCH, its ranks and rank points, kept in each player's save as
-    // the game always kept them - booted straight to its ranked character select (these picks), its quick match finding
-    // the opponent's session over this match's link; the fight's keys go the direct way. The game closes after the
-    // match. Casual: straight into an offline versus fight, as before.
-    // Casual: straight into a VERSUS fight - the offline entry with VERSUS's flags, the game's own versus character
-    // select filled in with both teams, a stage random but the same on both PCs, the match's rules (3 rounds, the
-    // time choice 2); the game makes the VS screen, the stage and its music; the keys the direct way with rollback
-    // ([online] casual_room=1: the game's PLAYER MATCH room instead)
-    const bool gameRanked = m.mode == "ranked" && client.GetInt("online", "game_ranks", 1) != 0;
+    // Ranked and casual both go straight into a VERSUS fight - the offline entry with VERSUS's flags, the game's own
+    // versus character select filled in with both teams, a stage random but the same on both PCs, the match's rules
+    // (3 rounds, the time choice 2); the game makes the VS screen, the stage and its music; the keys the direct way
+    // with rollback. A ranked match is rated by the client's server from the games' results (FightsJson).
+    // Until 0.5.30 a ranked match ran the game's own RANKED MATCH instead (its ranks and rank points in the save,
+    // its quick match finding the opponent's session over this match's link). MEASURED 2026-12-03, both players'
+    // logs of one ranked match: 38 s from the game's start to its ranked search and 57 s more until the session
+    // began, the game's own ping bars on screen (one bar), every one of 142 checks out of step from the first, and a
+    // hang at step 2596. ([online] game_ranks=1 still asks for it; [online] casual_room=1: the game's PLAYER MATCH room)
+    const bool gameRanked = m.mode == "ranked" && client.GetInt("online", "game_ranks", 0) != 0;
     const bool casualRoom = !gameRanked && client.GetInt("online", "casual_room", 0) != 0;
     env.insert(env.end(), { { "TTT2_BOOT", (gameRanked || casualRoom) ? "online" : "versus" }, { "TTT2_FIGHTERS", std::to_string(c1) + "," + std::to_string(c2) },
                             { "TTT2_NAME", ov.name }, { "TTT2_OPP_NAME", m.opponent },
