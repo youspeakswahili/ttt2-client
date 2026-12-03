@@ -184,6 +184,12 @@ void App::Impl::PageSettings()
             SDL_free(ids);
         }
         Divider();
+        static const char* lln[] = { "Off", "On" };
+        RowLabel("Low latency", "On: the game shows each frame as soon as it is drawn instead of a frame later - 17 ms less from a "
+                                "press to the screen, in Practice, Arcade and offline Versus. It needs a PC with time to spare: if "
+                                "the frame rate drops with it, turn it off.", kCtl);
+        seg("Graphics", "LowLatency", 0, lln, 2);
+        Divider();
         static const char* sync[] = { "Smooth", "VSync", "Fastest" };
         RowLabel("Display sync", "Smooth: the newest frame at every refresh, never queued - low lag, no tearing. VSync: frames wait in the screen's queue - the most lag. Fastest: every frame the moment it is drawn - for G-Sync / FreeSync screens; other screens show a tear line.", kCtl);
         seg("Graphics", "Sync", 0, sync, 3);

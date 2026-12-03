@@ -144,6 +144,9 @@ Env App::Impl::GraphicsEnv()
              // tearing, or a VRR screen following the game)
              { "REX_GPU_PRESENT_VSYNC", std::clamp(game.GetInt("Graphics", "Sync", 0), 0, 2) == 1 ? "true" : "false" },
              { "REX_GPU_D3D12_ALLOW_TEARING", std::clamp(game.GetInt("Graphics", "Sync", 0), 0, 2) == 2 ? "true" : "false" },
+             // Low latency (off by default): each swap shows the list just built - a frame less from a press to the
+             // screen, for a PC with time to spare; offline modes (the game build's TTT2_LOWLAT)
+             { "TTT2_LOWLAT", game.GetInt("Graphics", "LowLatency", 0) ? "1" : "0" },
              { "REX_GPU_DRIVER", "d3d12" },   // (Vulkan: a match's game stopped in the menus - 2026-11-28, the opponent's log)
              { "REX_GPU_XENOS_ASYNC_SHADER_COMPILATION", "true" } };
 }
