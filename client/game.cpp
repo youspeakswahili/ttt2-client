@@ -147,6 +147,8 @@ Env App::Impl::GraphicsEnv()
              // Low latency (off by default): each swap shows the list just built - a frame less from a press to the
              // screen, for a PC with time to spare; offline modes (the game build's TTT2_LOWLAT)
              { "TTT2_LOWLAT", game.GetInt("Graphics", "LowLatency", 0) ? "1" : "0" },
+             // Frame overlap: Auto (default; a PC that cannot hold 60 one frame at a time gets it), Off, On
+             { "TTT2_FRAME_OVERLAP", game.GetInt("Graphics", "FrameOverlap", 0) == 1 ? "0" : game.GetInt("Graphics", "FrameOverlap", 0) == 2 ? "1" : "auto" },
              { "REX_GPU_DRIVER", "d3d12" },   // (Vulkan: a match's game stopped in the menus - 2026-11-28, the opponent's log)
              { "REX_GPU_XENOS_ASYNC_SHADER_COMPILATION", "true" } };
 }

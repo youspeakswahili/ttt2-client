@@ -184,6 +184,12 @@ void App::Impl::PageSettings()
             SDL_free(ids);
         }
         Divider();
+        static const char* fov[] = { "Auto", "Off", "On" };
+        RowLabel("Frame overlap", "Lets the game prepare the next frame while the graphics card draws the current one, for "
+                                  "PCs that can't hold 60 frames a second otherwise. Auto: the game checks during the first "
+                                  "rounds and turns it on only if this PC needs it. On: always, outside online matches.", kCtl);
+        seg("Graphics", "FrameOverlap", 0, fov, 3);
+        Divider();
         static const char* lln[] = { "Off", "On" };
         RowLabel("Low latency", "On: the game shows each frame as soon as it is drawn instead of a frame later - 17 ms less from a "
                                 "press to the screen, in Practice, Arcade and offline Versus. It needs a PC with time to spare: if "
