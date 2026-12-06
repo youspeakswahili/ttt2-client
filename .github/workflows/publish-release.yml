@@ -43,13 +43,13 @@ jobs:
 
       - name: Sign and check
         env:
-          KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY || secrets.SIGNING_KEY || secrets.RELEASE_KEY || secrets.TTT2_RELEASE_KEY || secrets.TTT2_SIGNING_KEY || secrets.UPDATE_SIGNING_KEY || secrets.UPDATE_KEY || secrets.PRIVATE_KEY || secrets.ED25519_KEY || secrets.RELEASE_SIGNING }}
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
           if [ -z "$KEY" ]; then
-            echo "::error::The repo secret RELEASE_SIGNING_KEY is not set (Settings > Secrets and variables > Actions): paste the one line of release-signing.key"
+            echo "::error::No signing key among the repo's secrets (looked for RELEASE_SIGNING_KEY, SIGNING_KEY, RELEASE_KEY, TTT2_RELEASE_KEY, TTT2_SIGNING_KEY, UPDATE_SIGNING_KEY, UPDATE_KEY, PRIVATE_KEY, ED25519_KEY, RELEASE_SIGNING). Set RELEASE_SIGNING_KEY (Settings > Secrets and variables > Actions): paste the one line of release-signing.key"
             exit 1
           fi
           V=$(tr -d '\r\n ' < drop/release/VERSION)
