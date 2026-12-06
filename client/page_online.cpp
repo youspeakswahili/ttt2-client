@@ -352,8 +352,8 @@ void App::Impl::PageOnline()
     // ---- problems
     Gap();
     BeginCard("help", 0, "Something wrong?");
-    Small(col::dim, "Your last 5 matches, with the game's own log of each, are kept in one file: send matches.txt (attach the file - "
-                    "pasted, it gets cut short). Every start of the game also writes ttt2_NNN.log in the game's logs folder.");
+    Small(col::dim, "Your last 5 matches, with the game's own log of each, are kept in one file: send matches.txt (zip it and attach the zip - "
+                    "pasted, it gets cut short; both players' files together show the most). Every start of the game also writes ttt2_NNN.log in the game's logs folder.");
     Gap(6);
     // a direct match needs each PC reachable from the other: the client asks the home router for a port (upnp.h)
     Small(col::dim, ("Direct connections - the router's port: " + upnp::Note() + ".").c_str());

@@ -173,6 +173,7 @@ struct App::Impl {
     void WritePrompt(const Online::View* v);
     // the test logs: every match's results and the game's log, in one file
     std::string logStamp;
+    std::string matchInfo;   // (matches.txt) what kind of match it was, from this PC's side
     static std::string TestLogsDir() { return plat::JoinPath(plat::ClientDataDir(), "logs"); }
     void SaveMatchLog();
 

@@ -446,12 +446,19 @@ bool App::Impl::StartMatch(const MatchInfo& m)
         env.insert(env.end(), { { "TTT2_MATCH_KIND", "casual" }, { "TTT2_ONLINE_FAST", "1" }, { "TTT2_ONLINE_PICKS", "1" }, { "TTT2_LIVE_EXIT", "1" } });
     // hardcore mode (the server says so to both players): no HUD, the game's clock a tenth faster
     if (m.hardcore) env.push_back({ "TTT2_HARDCORE", "1" });
+    // the game's diagnostics for every online match, into its log (matches.txt): the network messages and session
+    // traffic it asks for, the online menus' states, the ranked search's rank and connection checks ([online] diag=0: off)
+    if (client.GetInt("online", "diag", 1))
+        env.insert(env.end(), { { "TTT2_NET_LOG", "1" }, { "TTT2_STATE_LOG", "1" }, { "TTT2_QM_TRACE", "1" } });
     {
         char stamp[40] = "match";
         const std::time_t now = std::time(nullptr);
         if (const std::tm* tm = std::localtime(&now)) std::strftime(stamp, sizeof stamp, "%Y-%m-%d %H.%M.%S", tm);
         logStamp = stamp;
     }
+    matchInfo = "mode " + m.mode + (gameRanked ? " (the game's RANKED MATCH)" : casualRoom ? " (the game's PLAYER MATCH room)" : " (an offline VERSUS fight)") +
+                ", this PC is " + (m.side == "p1" ? "player 1" : "player 2") + ", opponent " + m.opponent + " (rating " + std::to_string(m.opponentRating) + "), mine " +
+                std::to_string(ov.rating) + "; " + (m.direct ? "a direct connection was offered" : "the relay only") + (m.hardcore ? "; hardcore" : "") + "; client " TTT2_CLIENT_VERSION;
     if (!Launch(env, matchProc, matchNote)) { online->ReclaimUdp(); return false; }
     matchNote.clear();
     resultFor = m;
@@ -502,7 +509,7 @@ std::string App::Impl::FightsJson()
 }
 
 // The match's part of the log file the player sends when something went wrong: its results and the game's own log.
-// One file (logs\matches.txt), the last 5 matches, 4 MB at most.
+// One file (logs\matches.txt), the last 5 matches, 24 MB at most (the game's log of a match up to 8 MB of it).
 void App::Impl::SaveMatchLog()
 {
     std::string games, log, newest;
@@ -513,12 +520,12 @@ void App::Impl::SaveMatchLog()
         if (name.rfind("ttt2_", 0) == 0 && name.size() > 4 && name.compare(name.size() - 4, 4, ".log") == 0 && f > newest) newest = f;
     }
     if (!newest.empty()) plat::ReadBinary(newest, log);
-    if (log.size() > 1600 * 1024) {   // a long log keeps its start and its end
-        const size_t cap = 1600 * 1024, head = cap / 4;
+    if (log.size() > 8 * 1024 * 1024) {   // a long log keeps its start and its end
+        const size_t cap = 8 * 1024 * 1024, head = cap / 4;
         log = log.substr(0, head) + "\r\n.... (cut) ....\r\n" + log.substr(log.size() - (cap - head));
     }
     static const std::string kHead = "\r\n==================== MATCH ";
-    const std::string part = kHead + logStamp + " ====================\r\n---- results ----\r\n" +
+    const std::string part = kHead + logStamp + " ====================\r\n---- the match ----\r\n" + matchInfo + "\r\n---- results ----\r\n" +
                              (games.empty() ? std::string("(none)\r\n") : games) + "\r\n---- the router's port (direct connections) ----\r\n" +
                              upnp::Note() + "\r\n---- the game's log ----\r\n" + log;
     plat::MakeDir(TestLogsDir());
@@ -528,7 +535,7 @@ void App::Impl::SaveMatchLog()
     std::vector<size_t> starts;
     for (size_t at = before.find(kHead); at != std::string::npos; at = before.find(kHead, at + 1)) starts.push_back(at);
     if (starts.size() >= 5) before.erase(0, starts[starts.size() - 4]);
-    while (before.size() + part.size() > 4u * 1024 * 1024) {
+    while (before.size() + part.size() > 24u * 1024 * 1024) {
         const size_t next = before.find(kHead, 1);
         if (next == std::string::npos) { before.clear(); break; }
         before.erase(0, next);
