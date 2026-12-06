@@ -1,7 +1,9 @@
 #!/bin/bash
 # Hands a release to GitHub to be signed and published (.github/workflows/publish-release.yml): one commit on the
 # branch "release-drop" with the workflow, the version, the commit to tag, the notes and the unsigned package.
-# usage: drop_release.sh <version, e.g. 0.5.31> [unsigned zip]
+# With RELEASE_KEY=<path to release-signing.key> the package is signed here and checked as the client checks it; GitHub
+# then only checks and publishes it (the key never leaves this machine). Without it GitHub signs (repo secret).
+# usage: [RELEASE_KEY=...] drop_release.sh <version, e.g. 0.5.31> [unsigned zip]
 set -euo pipefail
 V=$1-alpha
 CL=$(cd "$(dirname "$0")/.." && pwd)
@@ -18,7 +20,16 @@ cp "$CL/.github/workflows/publish-release.yml" "$W/.github/workflows/"
 echo "$V" > "$W/release/VERSION"
 echo "$TARGET" > "$W/release/target"
 cp "$NOTES" "$W/release/notes.md"
-cp "$ZIP" "$W/release/"
+if [ -n "${RELEASE_KEY:-}" ]; then
+  T=$(mktemp -d)
+  (cd "$CL/tools/release" && go build -o "$T/release" .)
+  unzip -q "$ZIP" -d "$T/pkg"
+  "$T/release" -key "$RELEASE_KEY" -pubfile "$CL/client/update_key.h" -dir "$T/pkg/TTT2 Client" -version "$V" -out "$W/release/TTT2-Client-$V.zip"
+  "$T/release" -verify "$W/release/TTT2-Client-$V.zip" -pubfile "$CL/client/update_key.h"
+  rm -rf "$T"
+else
+  cp "$ZIP" "$W/release/"
+fi
 git -C "$W" add -A
 git -C "$W" -c user.name="$(git -C "$CL" config user.name)" -c user.email="$(git -C "$CL" config user.email)" commit -q -m "Release $V (signed and published by .github/workflows/publish-release.yml)"
 git -C "$W" push -f -q "$(git -C "$CL" remote get-url origin)" HEAD:refs/heads/release-drop

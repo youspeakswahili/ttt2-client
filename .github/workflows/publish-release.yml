@@ -1,6 +1,7 @@
 name: Sign and publish a release
 
-# A release is dropped on the branch "release-drop" (one commit, pushed again for each release):
+# A release is dropped on the branch "release-drop" (one commit, pushed again for each release). Signed already
+# (release/TTT2-Client-<VERSION>.zip, signed where the key is kept): checked and published, no key here. Otherwise:
 #   release/VERSION                              e.g. 0.5.31-alpha
 #   release/target                               the commit the release's tag goes on (the alpha branch's)
 #   release/notes.md                             the release notes
@@ -48,16 +49,27 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          if [ -z "$KEY" ]; then
-            echo "::error::No signing key among the repo's secrets (looked for RELEASE_SIGNING_KEY, SIGNING_KEY, RELEASE_KEY, TTT2_RELEASE_KEY, TTT2_SIGNING_KEY, UPDATE_SIGNING_KEY, UPDATE_KEY, PRIVATE_KEY, ED25519_KEY, RELEASE_SIGNING). Set RELEASE_SIGNING_KEY (Settings > Secrets and variables > Actions): paste the one line of release-signing.key"
-            exit 1
-          fi
           V=$(tr -d '\r\n ' < drop/release/VERSION)
           T=$(tr -d '\r\n ' < drop/release/target)
           echo "V=$V" >> "$GITHUB_ENV"
           echo "T=$T" >> "$GITHUB_ENV"
           if gh release view "v$V" --repo "$REPO" > /dev/null 2>&1; then
             echo "::error::v$V is released already - not touched"
+            exit 1
+          fi
+          (cd src/tools/release && go build -o "$RUNNER_TEMP/release" .)
+          # signed already (on the release maker's side, the key never on GitHub): only checked, as the client will
+          if [ -f "drop/release/TTT2-Client-$V.zip" ]; then
+            cp "drop/release/TTT2-Client-$V.zip" .
+            if unzip -l "TTT2-Client-$V.zip" | grep -qiE "ttt2\.exe|default\.xex|\.xsh|\.xpso|ttt2_funcs|ttt2_recomp"; then
+              echo "::error::game files in the package - not released"
+              exit 1
+            fi
+            "$RUNNER_TEMP/release" -verify "TTT2-Client-$V.zip" -pubfile src/client/update_key.h
+            exit 0
+          fi
+          if [ -z "$KEY" ]; then
+            echo "::error::No signing key among the repo's secrets (looked for RELEASE_SIGNING_KEY, SIGNING_KEY, RELEASE_KEY, TTT2_RELEASE_KEY, TTT2_SIGNING_KEY, UPDATE_SIGNING_KEY, UPDATE_KEY, PRIVATE_KEY, ED25519_KEY, RELEASE_SIGNING). Set RELEASE_SIGNING_KEY (Settings > Secrets and variables > Actions): paste the one line of release-signing.key"
             exit 1
           fi
           ZIP="drop/release/TTT2-Client-$V-unsigned.zip"
@@ -67,7 +79,6 @@ jobs:
             echo "::error::game files in the package - not released"
             exit 1
           fi
-          (cd src/tools/release && go build -o "$RUNNER_TEMP/release" .)
           mkdir "$RUNNER_TEMP/pkg"
           unzip -q "$ZIP" -d "$RUNNER_TEMP/pkg"
           umask 077
