@@ -435,7 +435,9 @@ bool App::Impl::StartMatch(const MatchInfo& m)
     // the room, player 2 finds it. The fight's keys go the direct way with rollback; the game closes after the match.
     // ([online] game_ranks=0 / casual_room=0: straight into an offline VERSUS fight instead, as 0.5.30's casual)
     const bool gameRanked = m.mode == "ranked" && client.GetInt("online", "game_ranks", 1) != 0;
-    const bool casualRoom = !gameRanked && client.GetInt("online", "casual_room", 1) != 0;
+    // (casual: straight into the VERSUS fight again, as 0.5.30 - the PLAYER MATCH room's way through the game's online
+    // menus is no quick boot; [online] casual_room=1 still takes it)
+    const bool casualRoom = !gameRanked && client.GetInt("online", "casual_room", 0) != 0;
     env.insert(env.end(), { { "TTT2_BOOT", (gameRanked || casualRoom) ? "online" : "versus" }, { "TTT2_FIGHTERS", std::to_string(c1) + "," + std::to_string(c2) },
                             { "TTT2_NAME", ov.name }, { "TTT2_OPP_NAME", m.opponent },
                             { "TTT2_MMR", std::to_string(ov.rating) }, { "TTT2_OPP_MMR", std::to_string(m.opponentRating) } });
