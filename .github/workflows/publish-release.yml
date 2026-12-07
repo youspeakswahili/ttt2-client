@@ -1,0 +1,104 @@
+name: Sign and publish a release
+
+# A release is dropped on the branch "release-drop" (one commit, pushed again for each release). Signed already
+# (release/TTT2-Client-<VERSION>.zip, signed where the key is kept): checked and published, no key here. Otherwise:
+#   release/VERSION                              e.g. 0.5.31-alpha
+#   release/target                               the commit the release's tag goes on (the alpha branch's)
+#   release/notes.md                             the release notes
+#   release/TTT2-Client-<VERSION>-unsigned.zip   the package (tools/release.sh)
+# This signs the package with the release key (repo secret RELEASE_SIGNING_KEY: the one line of release-signing.key),
+# checks the signed zip the way the client will (client/update_key.h), publishes the release with the zip and
+# announces it on Discord (discord-release.yml). A version already released is never touched again.
+
+on:
+  push:
+    branches: [release-drop]
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: publish-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: The drop
+        uses: actions/checkout@v4
+        with:
+          path: drop
+
+      - name: The signing tool and the client's public key (the alpha branch)
+        uses: actions/checkout@v4
+        with:
+          ref: alpha
+          path: src
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.24'
+          cache: false
+
+      - name: Sign and check
+        env:
+          KEY: ${{ secrets.RELEASE_SIGNING_KEY || secrets.SIGNING_KEY || secrets.RELEASE_KEY || secrets.TTT2_RELEASE_KEY || secrets.TTT2_SIGNING_KEY || secrets.UPDATE_SIGNING_KEY || secrets.UPDATE_KEY || secrets.PRIVATE_KEY || secrets.ED25519_KEY || secrets.RELEASE_SIGNING }}
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          V=$(tr -d '\r\n ' < drop/release/VERSION)
+          T=$(tr -d '\r\n ' < drop/release/target)
+          echo "V=$V" >> "$GITHUB_ENV"
+          echo "T=$T" >> "$GITHUB_ENV"
+          if gh release view "v$V" --repo "$REPO" > /dev/null 2>&1; then
+            echo "::error::v$V is released already - not touched"
+            exit 1
+          fi
+          (cd src/tools/release && go build -o "$RUNNER_TEMP/release" .)
+          # signed already (on the release maker's side, the key never on GitHub): only checked, as the client will
+          if [ -f "drop/release/TTT2-Client-$V.zip" ]; then
+            cp "drop/release/TTT2-Client-$V.zip" .
+            if unzip -l "TTT2-Client-$V.zip" | grep -qiE "ttt2\.exe|default\.xex|\.xsh|\.xpso|ttt2_funcs|ttt2_recomp"; then
+              echo "::error::game files in the package - not released"
+              exit 1
+            fi
+            "$RUNNER_TEMP/release" -verify "TTT2-Client-$V.zip" -pubfile src/client/update_key.h
+            exit 0
+          fi
+          if [ -z "$KEY" ]; then
+            echo "::error::No signing key among the repo's secrets (looked for RELEASE_SIGNING_KEY, SIGNING_KEY, RELEASE_KEY, TTT2_RELEASE_KEY, TTT2_SIGNING_KEY, UPDATE_SIGNING_KEY, UPDATE_KEY, PRIVATE_KEY, ED25519_KEY, RELEASE_SIGNING). Set RELEASE_SIGNING_KEY (Settings > Secrets and variables > Actions): paste the one line of release-signing.key"
+            exit 1
+          fi
+          ZIP="drop/release/TTT2-Client-$V-unsigned.zip"
+          [ -f "$ZIP" ] || { echo "::error::no $ZIP"; exit 1; }
+          # the game itself is never in a release: every player's PC builds its own from the kit
+          if unzip -l "$ZIP" | grep -qiE "ttt2\.exe|default\.xex|\.xsh|\.xpso|ttt2_funcs|ttt2_recomp"; then
+            echo "::error::game files in the package - not released"
+            exit 1
+          fi
+          mkdir "$RUNNER_TEMP/pkg"
+          unzip -q "$ZIP" -d "$RUNNER_TEMP/pkg"
+          umask 077
+          printf '%s\n' "$KEY" > "$RUNNER_TEMP/k.key"
+          "$RUNNER_TEMP/release" -key "$RUNNER_TEMP/k.key" -pubfile src/client/update_key.h -dir "$RUNNER_TEMP/pkg/TTT2 Client" -version "$V" -out "TTT2-Client-$V.zip"
+          rm -f "$RUNNER_TEMP/k.key"
+          "$RUNNER_TEMP/release" -verify "TTT2-Client-$V.zip" -pubfile src/client/update_key.h
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh release create "v$V" "TTT2-Client-$V.zip" --repo "$REPO" --target "$T" --title "TTT2 Client $V" \
+            --notes-file drop/release/notes.md --prerelease
+          echo "::notice::Published v$V: https://github.com/$REPO/releases/tag/v$V"
+
+      - name: Announce on Discord
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: gh workflow run discord-release.yml --repo "$REPO" --ref alpha -f tag="v$V"
